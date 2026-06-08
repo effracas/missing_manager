@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Missing Manager - Gestione pacchi missing con invio Slack automatizzato" />
+  <meta name="theme-color" content="#6366f1" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
+  <title>Missing Manager — by effracas</title>
+
+  <link rel="stylesheet" href="css/style.css" />
+
+  <!-- Vendor libs -->
+  <script src="https://d1hilrkz3ka39e.cloudfront.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://d1hilrkz3ka39e.cloudfront.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://d1hilrkz3ka39e.cloudfront.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+
+<!-- ============================================================
+     APP SHELL
+============================================================ -->
+<div class="app">
+
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="header-brand">
+      <div class="brand-icon">📦</div>
+      <div class="brand-text">
+        <h1>Missing Manager</h1>
+        <span class="version-tag">v3.3 — by effracas</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <!-- Presence -->
+      <div class="presence-container" id="presenceContainer">
+        <div class="presence-empty">
+          <span class="presence-dot offline"></span>
+          <span>Connessione...</span>
+        </div>
+      </div>
+      <button class="btn btn-config" id="openConfigBtn">
+        <span class="btn-icon">⚙️</span>
+        <span class="btn-label">Config</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- NAVIGATION TABS -->
+  <nav class="app-nav">
+    <div class="nav-tabs">
+      <button class="tab" data-page="page-compare">
+        <span class="tab-icon">📊</span>
+        <span class="tab-label">Generatore CSV</span>
+      </button>
+      <button class="tab active" data-page="page-invio">
+        <span class="tab-icon">📤</span>
+        <span class="tab-label">Invio Missing</span>
+      </button>
+      <button class="tab" data-page="page-log">
+        <span class="tab-icon">📋</span>
+        <span class="tab-label">Log</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MAIN CONTENT -->
+  <main class="app-main">
+
+    <!-- ============================================================
+         PAGE 1: GENERATORE CSV
+    ============================================================ -->
+    <section id="page-compare" class="page">
+
+      <!-- Stats Cards -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon">📄</div>
+          <div class="stat-content">
+            <span class="stat-value" id="countFile1">0</span>
+            <span class="stat-label">GCRS</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">📄</div>
+          <div class="stat-content">
+            <span class="stat-value" id="countFile2">0</span>
+            <span class="stat-label">SCC</span>
+          </div>
+        </div>
+        <div class="stat-card accent">
+          <div class="stat-icon">🎯</div>
+          <div class="stat-content">
+            <span class="stat-value" id="countMatches">0</span>
+            <span class="stat-label">Match trovati</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">🕘</div>
+          <div class="stat-content">
+            <span class="stat-value" id="historyCount">0</span>
+            <span class="stat-label">Cronologia</span>
+          </div>
+          <span class="stat-sub" id="storageInfo">Supabase</span>
+        </div>
+      </div>
+
+      <!-- Drop Zone -->
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="multiFileInput" accept=".csv" multiple hidden>
+        <div class="upload-zone-content">
+          <div class="upload-zone-icon">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <h2>Trascina qui i file CSV</h2>
+          <p>oppure <button type="button" class="link-btn" id="browseBtn">sfoglia</button> dal computer</p>
+          <div class="upload-zone-hint">
+            Carica entrambi: <code>report.csv</code> (GCRS) + <code>SearchResults.csv</code> (SCC)<br>
+            <small>L'app riconosce automaticamente quale file è quale dalle colonne.</small>
+          </div>
+        </div>
+        <div class="upload-zone-status" id="uploadZoneStatus"></div>
+      </div>
+
+      <!-- Actions -->
+      <div class="actions-bar">
+        <button id="downloadXlsxBtn" class="btn btn-primary" disabled style="display:none;">
+          <span>📊</span> Scarica Excel
+        </button>
+        <button id="downloadCsvBtn" class="btn btn-secondary" disabled>
+          <span>📄</span> Scarica CSV
+        </button>
+      </div>
+
+      <!-- Results Table -->
+      <div class="table-container">
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th>DSP Name</th>
+                <th>Driver Id</th>
+                <th>Route Code</th>
+                <th>Tracking ID</th>
+                <th>Address</th>
+                <th>City</th>
+                <th>State</th>
+                <th>Reason</th>
+                <th class="th-recurrence">Ricorrenza</th>
+              </tr>
+            </thead>
+            <tbody id="resultsTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- History Section -->
+      <section class="section-block">
+        <div class="section-header">
+          <h2>🕘 Cronologia</h2>
+          <button id="clearHistoryBtn" class="btn btn-danger btn-sm">Svuota</button>
+        </div>
+        <div class="toolbar">
+          <input type="text" id="historySearch" class="input-search" placeholder="🔍 Cerca per nome file o data...">
+        </div>
+        <div class="section-meta" id="historyMeta"></div>
+        <div class="list-container" id="historyList"></div>
+      </section>
+
+    </section>
+
+    <!-- ============================================================
+         PAGE 2: INVIO MISSING
+    ============================================================ -->
+    <section id="page-invio" class="page active">
+
+      <!-- Info Banner -->
+      <div class="info-banner">
+        <div class="info-banner-icon">ℹ️</div>
+        <div class="info-banner-content">
+          <strong>Funzionamento:</strong> Carica i dati dall'ultimo confronto ed il file <strong>SearchResults.csv</strong> aggiornato ad oggi.
+        </div>
+      </div>
+
+      <!-- Stats Cards -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon">📄</div>
+          <div class="stat-content">
+            <span class="stat-value" id="invCountMissing">0</span>
+            <span class="stat-label">File Missing</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">🔍</div>
+          <div class="stat-content">
+            <span class="stat-value" id="invCountSearch">0</span>
+            <span class="stat-label">SearchResults</span>
+          </div>
+        </div>
+        <div class="stat-card warning">
+          <div class="stat-icon">🚫</div>
+          <div class="stat-content">
+            <span class="stat-value" id="invCountExcluded">0</span>
+            <span class="stat-label">Esclusi</span>
+          </div>
+          <span class="stat-sub">Aggiornati oggi o Delivered/Received</span>
+        </div>
+        <div class="stat-card accent">
+          <div class="stat-icon">🚀</div>
+          <div class="stat-content">
+            <span class="stat-value" id="invCountFinal">0</span>
+            <span class="stat-label">Da inviare</span>
+          </div>
+          <span class="stat-sub" id="invDspCount">0 DSP</span>
+        </div>
+      </div>
+
+      <!-- Data Source Section -->
+      <div class="data-source-grid">
+
+        <!-- Option 1: From History -->
+        <div class="source-card primary">
+          <div class="source-card-header">
+            <span class="source-card-icon">📂</span>
+            <h3>Usa ultimo confronto</h3>
+          </div>
+          <div class="source-card-body">
+            <p id="lastComparisonInfo">Caricamento cronologia...</p>
+          </div>
+          <div class="source-card-footer">
+            <button id="loadFromHistoryBtn" class="btn btn-success btn-block" disabled>
+              🔁 Carica ultimo confronto
+            </button>
+          </div>
+        </div>
+
+        <!-- Divider -->
+        <div class="source-divider">
+          <span>+</span>
+        </div>
+
+        <!-- Option 2: Manual Upload (Drop Zone) -->
+        <div class="source-card">
+          <div class="source-card-header">
+          </div>
+          <div class="source-card-body">
+            <div class="upload-zone compact" id="invUploadZone">
+              <input type="file" id="invMultiFileInput" accept=".csv" multiple hidden>
+              <div class="upload-zone-content">
+                <div class="upload-zone-icon">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                  </svg>
+                </div>
+                <h4>Trascina qui il file CSV</h4>
+                <p>oppure <button type="button" class="link-btn" id="invBrowseBtn">sfoglia</button></p>
+                <div class="upload-zone-hint">
+                  Carica <code>SearchResults.csv</code><br>
+                  <small>Aggiornato ad oggi</small>
+                </div>
+              </div>
+              <div class="upload-zone-status" id="invUploadZoneStatus"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Actions -->
+      <div class="actions-bar">
+        <button id="invDownloadAllBtn" class="btn btn-primary" disabled>
+          <span>📊</span> Scarica Excel completo
+        </button>
+        <button id="invSendAllBtn" class="btn btn-slack">
+          <span>📤</span> Anteprima & Invia TUTTI
+        </button>
+      </div>
+
+      <!-- DSP Groups -->
+      <div id="invDspGroups" class="dsp-groups-container"></div>
+
+    </section>
+
+    <!-- ============================================================
+         PAGE 3: LOG INVII
+    ============================================================ -->
+    <section id="page-log" class="page">
+
+      <!-- Info Banner -->
+      <div class="info-banner">
+        <div class="info-banner-icon">📋</div>
+        <div class="info-banner-content">
+          <strong>Log Invii Slack:</strong> cronologia con timestamp, esito, retry effettuati.
+        </div>
+      </div>
+
+      <!-- Realtime Status -->
+      <div class="realtime-bar" id="realtimeStatus">
+        <div class="rt-indicator">
+          <span class="rt-dot" id="rtDot"></span>
+          <span id="rtLabel">Connessione live...</span>
+        </div>
+        <div class="rt-counter" id="rtCounter" style="display:none;">
+          🔔 <strong id="rtNewCount">0</strong> nuovi invii
+        </div>
+      </div>
+
+      <!-- Stats Cards -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon">📊</div>
+          <div class="stat-content">
+            <span class="stat-value" id="logTotalCount">0</span>
+            <span class="stat-label">Totale Invii</span>
+          </div>
+        </div>
+        <div class="stat-card success">
+          <div class="stat-icon">✅</div>
+          <div class="stat-content">
+            <span class="stat-value" id="logSuccessCount">0</span>
+            <span class="stat-label">Successi</span>
+          </div>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-icon">❌</div>
+          <div class="stat-content">
+            <span class="stat-value" id="logErrorCount">0</span>
+            <span class="stat-label">Errori</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">🕐</div>
+          <div class="stat-content">
+            <span class="stat-value stat-value-sm" id="logLastDate">—</span>
+            <span class="stat-label">Ultimo invio</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart -->
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <h2>📈 Timeline Invii — Ultimi 7 giorni</h2>
+        </div>
+        <div class="chart-card-body">
+          <canvas id="logChart" class="chart-canvas"></canvas>
+        </div>
+        <div class="chart-legend">
+          <div class="legend-item">
+            <span class="legend-color" style="background:#10b981;"></span>
+            <span>Successi</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-color" style="background:#ef4444;"></span>
+            <span>Errori</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-color" style="background:#f59e0b;"></span>
+            <span>Tasso errore (%)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="actions-bar">
+        <button id="logExportXlsxBtn" class="btn btn-primary">
+          <span>📊</span> Esporta Excel
+        </button>
+        <button id="logExportCsvBtn" class="btn btn-secondary">
+          <span>📄</span> Esporta CSV
+        </button>
+        <button id="logClearBtn" class="btn btn-danger">
+          <span>🗑️</span> Svuota log
+        </button>
+      </div>
+
+      <!-- Log List -->
+      <section class="section-block">
+        <div class="section-header">
+          <h2>🕘 Cronologia Invii</h2>
+        </div>
+        <div class="toolbar">
+          <input type="text" id="logSearch" class="input-search" placeholder="🔍 Cerca per DSP, esito, data...">
+          <select id="logFilterStatus" class="input-select">
+            <option value="">Tutti gli esiti</option>
+            <option value="success">✅ Solo successi</option>
+            <option value="error">❌ Solo errori</option>
+          </select>
+        </div>
+        <div class="section-meta" id="logMeta"></div>
+        <div class="list-container" id="logList"></div>
+      </section>
+
+    </section>
+
+  </main>
+
+</div>
+
+<!-- ============================================================
+     MODAL: SLACK PREVIEW
+============================================================ -->
+<div class="modal-overlay" id="slackModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitle">📤 Anteprima Messaggio Slack</h2>
+      <button class="modal-close" id="modalClose">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="slack-preview" id="slackPreview"></div>
+      <textarea class="modal-edit-area" id="slackEditArea" placeholder="Modifica il messaggio Slack..."></textarea>
+      <div class="modal-meta">
+        <div class="meta-item">📊 <strong id="charCount">0</strong> caratteri</div>
+        <div class="meta-item">📋 <strong id="rowCount">0</strong> record</div>
+        <div class="meta-item" id="formatMode">📝 <strong>—</strong></div>
+        <div class="meta-item" id="webhookTypeBadge">🔌 <strong>—</strong></div>
+        <div class="meta-item" id="charLimit">⚠️ Limite: 40.000</div>
+        <div class="meta-item" id="webhookStatus">🔗 <strong>—</strong></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <div class="footer-left">
+        <button class="btn btn-secondary" id="modalEditBtn">✏️ Modifica</button>
+        <button class="btn btn-secondary" id="modalCopyBtn">📋 Copia</button>
+      </div>
+      <div class="footer-right">
+        <button class="btn btn-danger" id="modalCancelBtn">❌ Annulla</button>
+        <button class="btn btn-success" id="modalSendBtn">✅ Conferma Invio</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     MODAL: CONFIGURAZIONE DSP
+============================================================ -->
+<div class="modal-overlay" id="configModal">
+  <div class="modal modal-lg">
+    <div class="modal-header">
+      <h2>⚙️ Configurazione DSP & Webhook</h2>
+      <button class="modal-close" id="configClose">×</button>
+    </div>
+    <div class="modal-body">
+
+      <!-- Backup/Restore -->
+      <div class="config-section">
+        <h3 class="config-section-title">💾 Backup & Restore</h3>
+        <div class="config-section-actions">
+          <button class="btn btn-secondary" id="exportConfigBtn">📤 Esporta JSON</button>
+          <button class="btn btn-success" id="importConfigBtn">📥 Importa JSON</button>
+          <input type="file" id="importConfigFile" accept=".json" hidden>
+        </div>
+      </div>
+
+      <!-- Add New DSP -->
+      <div class="config-section">
+        <h3 class="config-section-title">➕ Aggiungi nuovo DSP</h3>
+        <div class="config-add-form">
+          <input type="text" id="newDspName" class="input" placeholder="Nome DSP (es. TW)">
+          <input type="url" id="newDspWebhook" class="input" placeholder="https://hooks.slack.com/...">
+          <select id="newDspType" class="input-select">
+            <option value="auto">🔍 Auto-detect</option>
+            <option value="incoming">🔵 Incoming</option>
+            <option value="workflow">🟣 Workflow</option>
+          </select>
+          <button class="btn btn-success" id="addDspBtn">➕ Aggiungi</button>
+        </div>
+      </div>
+
+      <!-- DSP List -->
+      <div class="config-section">
+        <h3 class="config-section-title">📋 DSP Configurati</h3>
+        <div class="config-list" id="configList"></div>
+      </div>
+
+    </div>
+    <div class="modal-footer">
+      <div class="footer-left">
+        <button class="btn btn-danger" id="clearConfigBtn">🗑️ Elimina tutti</button>
+      </div>
+      <div class="footer-right">
+        <button class="btn btn-secondary" id="configCloseBtn">Chiudi</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- ============================================================
+     SCRIPTS
+============================================================ -->
+<script src="js/config.js"></script>
+<script src="js/utils.js"></script>
+<script src="js/db.js"></script>
+<script src="js/slack.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/history.js"></script>
+<script src="js/realtime.js"></script>
+<script src="js/presence.js"></script>
+<script src="js/app.js"></script>
+
+</body>
+</html>
