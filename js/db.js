@@ -209,3 +209,73 @@ async function recordSendAttempt({ dsp, webhookType, status, httpStatus, error, 
     console.warn('Errore salvataggio log:', e);
   }
 }
+
+/* ---------- EXCLUDED DRIVERS ---------- */
+
+async function excludedDriverGetAll() {
+  const { data, error } = await supabaseClient
+    .from('excluded_drivers')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []).map(row => ({
+    id: row.id,
+    driverId: row.driver_id,
+    reason: row.reason || '',
+    createdAt: row.created_at
+  }));
+}
+
+async function excludedDriverAdd(driverId, reason) {
+  const payload = {
+    driver_id: driverId.trim(),
+    reason: reason || '',
+    created_at: new Date().toISOString()
+  };
+  const { data, error } = await supabaseClient
+    .from('excluded_drivers')
+    .upsert(payload, { onConflict: 'driver_id' })
+    .select()
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
+async function excludedDriverDelete(id) {
+  const { error } = await supabaseClient
+    .from('excluded_drivers')
+    .delete()
+    .eq('id', id);
+  if (error) throw error;
+}
+
+async function excludedDriverClear() {
+  const { error } = await supabaseClient
+    .from('excluded_drivers')
+    .delete()
+    .neq('id', 0);
+  if (error) throw error;
+}
+
+/**
+ * Carica la lista e aggiorna la cache globale
+ */
+async function refreshExcludedDrivers() {
+  try {
+    const list = await excludedDriverGetAll();
+    window.excludedDriverIds = list.map(d => d.driverId.toLowerCase());
+    return list;
+  } catch (e) {
+    console.warn('Errore caricamento driver esclusi:', e);
+    window.excludedDriverIds = [];
+    return [];
+  }
+}
+
+/**
+ * Check rapido se un driver ID è escluso (usa cache)
+ */
+function isDriverExcluded(driverId) {
+  if (!driverId) return false;
+  return window.excludedDriverIds.includes(driverId.trim().toLowerCase());
+}

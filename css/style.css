@@ -2356,3 +2356,38 @@ tbody tr:last-child td {
   background: rgba(99, 102, 241, 0.2);
   color: var(--color-text);
 }
+
+/* ---------- COPY TRACKING ID ---------- */
+
+.tid-cell {
+  cursor: pointer;
+  font-family: 'Courier New', monospace;
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: #1e40af;
+  transition: background 0.2s, color 0.2s, transform 0.1s;
+  border-radius: 4px;
+  padding: 2px 6px !important;
+}
+
+.tid-cell:hover {
+  background: #dbeafe;
+  color: #1d4ed8;
+  transform: scale(1.02);
+}
+
+.tid-cell:active {
+  transform: scale(0.97);
+}
+
+.tid-cell.tid-copied {
+  background: #d1fae5 !important;
+  color: #065f46 !important;
+  animation: tidCopiedPulse 0.4s ease;
+}
+
+@keyframes tidCopiedPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}

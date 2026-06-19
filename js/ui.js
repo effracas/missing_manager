@@ -365,3 +365,61 @@ function drawTimelineChart() {
   ctx.textAlign = 'right';
   ctx.fillText('Tasso errore', W - padding.right + 50, padding.top - 10);
 }
+/* ---------- EXCLUDED DRIVERS UI ---------- */
+
+async function renderExcludedDriverList() {
+  const container = document.getElementById('excludedDriverList');
+  if (!container) return;
+
+  let list;
+  try {
+    list = await excludedDriverGetAll();
+  } catch (e) {
+    container.innerHTML = `<div class="config-empty">⚠️ Errore caricamento: ${e.message}</div>`;
+    return;
+  }
+
+  if (list.length === 0) {
+    container.innerHTML = `<div class="config-empty">Nessun Driver ID escluso. Aggiungine uno sopra.</div>`;
+    return;
+  }
+
+  container.innerHTML = '';
+  list.forEach(entry => {
+    const dateStr = new Date(entry.createdAt).toLocaleDateString('it-IT', {
+      day: '2-digit', month: '2-digit', year: 'numeric'
+    });
+    const row = document.createElement('div');
+    row.className = 'config-row';
+    row.innerHTML = `
+      <div style="flex:1; display:flex; align-items:center; gap:12px;">
+        <code style="background:#fee2e2; color:#991b1b; padding:2px 8px; border-radius:4px; font-weight:600;">
+          ${escapeHtml(entry.driverId)}
+        </code>
+        <span style="color:#6b7280; font-size:0.85rem;">
+          ${entry.reason ? escapeHtml(entry.reason) : '<em>Nessun motivo</em>'} · ${dateStr}
+        </span>
+      </div>
+      <div class="row-actions">
+        <button class="danger" data-excl-action="delete" data-excl-id="${entry.id}" data-excl-name="${escapeHtml(entry.driverId)}">🗑️</button>
+      </div>
+    `;
+    container.appendChild(row);
+  });
+
+  container.querySelectorAll('button[data-excl-action="delete"]').forEach(btn => {
+    btn.addEventListener('click', async function() {
+      const id = parseInt(this.dataset.exclId);
+      const name = this.dataset.exclName;
+      if (!confirm(`Rimuovere ${name} dalla lista esclusi?\nI pacchi di questo driver torneranno visibili.`)) return;
+      try {
+        await excludedDriverDelete(id);
+        await refreshExcludedDrivers();
+        renderExcludedDriverList();
+        showToast(`✅ ${name} rimosso dalla lista esclusi`);
+      } catch (e) {
+        showToast('❌ Errore: ' + e.message);
+      }
+    });
+  });
+}

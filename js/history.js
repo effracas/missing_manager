@@ -1,12 +1,12 @@
 /* ============================================================
-   HISTORY - Generatore CSV con drop zone unificata + recurrence
-   v3.3 — Auto-detect, persistenza, alert ricorrenze
+   HISTORY - Generatore CSV + recurrence + copy TID
+   v4.0 — No Driver Id, Copy Tracking IDs
 ============================================================ */
 
 let file1Data = [], file2Data = [], file1Name = '', file2Name = '';
 let finalResults = [];
 let historyCache = [];
-let recurrenceMap = {}; // tracking_id -> { count, days[], maxConsecutive }
+let recurrenceMap = {};
 
 /* ---------- DROP ZONE UNIFICATA ---------- */
 
@@ -43,9 +43,6 @@ if (uploadZone) {
   });
 }
 
-/**
- * Riceve 1+ file e li smista per tipo via auto-detection
- */
 async function handleMultiFiles(files) {
   uploadZoneStatus.innerHTML = `<div class="status-row">⏳ Analisi di ${files.length} file...</div>`;
   const detected = { file1: null, file2: null, unknown: [] };
@@ -62,7 +59,6 @@ async function handleMultiFiles(files) {
       } else if (isFile2 && !isFile1) {
         detected.file2 = { file, data };
       } else if (isFile1 && isFile2) {
-        // Improbabile, ma se entrambi: priorità a file2 (SCC)
         detected.file2 = { file, data };
       } else {
         detected.unknown.push(file);
@@ -72,29 +68,34 @@ async function handleMultiFiles(files) {
     }
   }
 
-  // Aggiorna stato visivo
   const statusRows = [];
+
   if (detected.file1) {
     file1Data = detected.file1.data;
     file1Name = detected.file1.file.name;
     document.getElementById('countFile1').textContent = file1Data.length;
     statusRows.push(`<div class="status-row ok">✅ <strong>GCRS</strong>: ${escapeHtml(file1Name)} (${file1Data.length} righe)</div>`);
   }
+
   if (detected.file2) {
     file2Data = detected.file2.data;
     file2Name = detected.file2.file.name;
     document.getElementById('countFile2').textContent = file2Data.length;
     statusRows.push(`<div class="status-row ok">✅ <strong>SCC</strong>: ${escapeHtml(file2Name)} (${file2Data.length} righe)</div>`);
   }
+
   if (detected.unknown.length > 0) {
     detected.unknown.forEach(f => {
       statusRows.push(`<div class="status-row err">❌ <strong>Non riconosciuto</strong>: ${escapeHtml(f.name)} — colonne mancanti</div>`);
     });
   }
 
-  // Stato "in attesa"
-  if (!file1Data.length) statusRows.push(`<div class="status-row pending">⏳ In attesa: GCRS (cerca colonne ${REQUIRED_FILE1.join(', ')})</div>`);
-  if (!file2Data.length) statusRows.push(`<div class="status-row pending">⏳ In attesa: SCC (cerca colonne ${REQUIRED_FILE2.join(', ')})</div>`);
+  if (!file1Data.length && !detected.file1) {
+    statusRows.push(`<div class="status-row pending">⏳ In attesa: GCRS (${REQUIRED_FILE1.join(', ')})</div>`);
+  }
+  if (!file2Data.length && !detected.file2) {
+    statusRows.push(`<div class="status-row pending">⏳ In attesa: SCC (${REQUIRED_FILE2.join(', ')})</div>`);
+  }
 
   uploadZoneStatus.innerHTML = statusRows.join('');
 
@@ -133,14 +134,12 @@ async function autoCompare() {
     if (row1) {
       finalResults.push({
         'DSP Name': row2['DSP Name'] || '',
-        'Driver Id': row2['Last Scan By'] || '',
         'Route Code': row2['Route Code'] || '',
         'Tracking ID': tracking,
         'Address': row1['Address_Line_1'] || '',
         'City': row1['City'] || '',
         'State': row2['State'] || '',
         'Reason': row2['Reason'] || '',
-        // ✅ NUOVO: include Last Updated Time se presente in SCC
         'Last Updated Time': row2['Last Updated Time'] || ''
       });
     }
@@ -148,12 +147,11 @@ async function autoCompare() {
 
   document.getElementById('countMatches').textContent = finalResults.length;
 
-  // 🔁 Calcola recurrence prima del rendering
   await computeRecurrence();
-
   renderTable(finalResults);
   document.getElementById('downloadXlsxBtn').disabled = finalResults.length === 0;
   document.getElementById('downloadCsvBtn').disabled = finalResults.length === 0;
+  document.getElementById('copyTidsBtn').disabled = finalResults.length === 0;
 
   if (finalResults.length > 0) {
     await saveToHistory();
@@ -167,19 +165,14 @@ async function autoCompare() {
   }
 }
 
-/**
- * Calcola per ogni tracking ID quante volte è apparso in confronti precedenti
- * e qual è il massimo streak di giorni consecutivi.
- */
 async function computeRecurrence() {
   try {
-    const allHistory = await dbGetAll(); // ultimi 100 confronti
+    const allHistory = await dbGetAll();
     const trackingMap = {};
     const todayKey = dayKey(new Date());
 
     allHistory.forEach(comparison => {
       const day = dayKey(new Date(comparison.date));
-      // Salta i confronti di oggi (è quello che stiamo facendo o appena fatto)
       if (day === todayKey) return;
       (comparison.results || []).forEach(r => {
         const tid = r['Tracking ID'];
@@ -199,7 +192,6 @@ async function computeRecurrence() {
       };
     });
 
-    // Annota i risultati correnti
     finalResults.forEach(r => {
       const tid = r['Tracking ID'];
       const rec = recurrenceMap[tid];
@@ -240,21 +232,12 @@ function maxConsecutiveStreak(sortedDayKeys) {
 function renderTable(data) {
   const table = document.getElementById('resultsTable');
   table.innerHTML = '';
-  if (data.length === 0) {
-    table.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px; color:#6b7280;">Nessun match trovato</td></tr>`;
+
+  if (!data || data.length === 0) {
+    table.innerHTML = `<tr><td colspan="8" class="table-empty">Nessun match trovato</td></tr>`;
     return;
   }
 
-  // Aggiorna l'header se serve (aggiungiamo "Ricorrenza")
-  const thead = table.closest('table').querySelector('thead tr');
-  if (thead && !thead.querySelector('.th-recurrence')) {
-    const th = document.createElement('th');
-    th.className = 'th-recurrence';
-    th.textContent = 'Ricorrenza';
-    thead.appendChild(th);
-  }
-
-  // Ordina: prima i ricorrenti (count desc), poi alfabetico DSP
   const sorted = [...data].sort((a, b) => {
     const ra = a._recurrence?.count || 1;
     const rb = b._recurrence?.count || 1;
@@ -270,29 +253,75 @@ function renderTable(data) {
 
     let recurrenceBadge;
     if (rec.maxConsecutive >= 3) {
-      recurrenceBadge = `<span class="rec-badge rec-critical" title="${rec.count} occorrenze, ${rec.maxConsecutive} giorni consecutivi">🔥 ${rec.maxConsecutive}gg consecutivi</span>`;
+      recurrenceBadge = `<span class="rec-badge critical" title="${rec.count} volte, ${rec.maxConsecutive} consecutivi">🔴 ${rec.count}× (${rec.maxConsecutive} cons.)</span>`;
     } else if (rec.count >= 3) {
-      recurrenceBadge = `<span class="rec-badge rec-warn" title="Visto in ${rec.count} confronti">⚠️ ${rec.count}× visto</span>`;
+      recurrenceBadge = `<span class="rec-badge warn" title="${rec.count} volte">🟠 ${rec.count}×</span>`;
     } else if (rec.count === 2) {
-      recurrenceBadge = `<span class="rec-badge rec-info">🔁 2× visto</span>`;
+      recurrenceBadge = `<span class="rec-badge mild" title="Visto 2 volte">🟡 2×</span>`;
     } else {
-      recurrenceBadge = `<span class="rec-badge rec-new">✨ Nuovo</span>`;
+      recurrenceBadge = `<span class="rec-badge new" title="Prima volta">🟢 Nuovo</span>`;
     }
 
     tr.innerHTML = `
       <td>${escapeHtml(row['DSP Name'])}</td>
-      <td>${escapeHtml(row['Driver Id'])}</td>
       <td>${escapeHtml(row['Route Code'])}</td>
-      <td>${escapeHtml(row['Tracking ID'])}</td>
+      <td class="tid-cell" data-tid="${escapeHtml(row['Tracking ID'])}" title="Click per copiare">${escapeHtml(row['Tracking ID'])}</td>
       <td>${escapeHtml(row['Address'])}</td>
       <td>${escapeHtml(row['City'])}</td>
-      <td>${escapeHtml(row['State'])}</td>
+      <td><span class="state-badge">${escapeHtml(row['State'])}</span></td>
       <td>${escapeHtml(row['Reason'])}</td>
       <td>${recurrenceBadge}</td>
     `;
     table.appendChild(tr);
   });
+
+  // Bind click-to-copy su ogni Tracking ID
+  table.querySelectorAll('.tid-cell').forEach(cell => {
+    cell.addEventListener('click', handleTidCellClick);
+  });
 }
+
+/* ---------- COPY TRACKING IDs ---------- */
+
+function handleTidCellClick(e) {
+  const tid = e.target.dataset.tid || e.target.closest('.tid-cell')?.dataset.tid;
+  if (!tid) return;
+  navigator.clipboard.writeText(tid).then(() => {
+    const cell = e.target.closest('.tid-cell') || e.target;
+    cell.classList.add('tid-copied');
+    setTimeout(() => cell.classList.remove('tid-copied'), 1200);
+    showToast(`📋 Copiato: ${tid}`, 1500);
+  }).catch(() => {
+    showToast('⚠️ Impossibile copiare');
+  });
+}
+
+function copyAllTrackingIds(results) {
+  if (!results || results.length === 0) {
+    showToast('⚠️ Nessun Tracking ID da copiare');
+    return;
+  }
+  const tids = results.map(r => r['Tracking ID']).filter(Boolean);
+  const text = tids.join('\n');
+  navigator.clipboard.writeText(text).then(() => {
+    showToast(`📋 ${tids.length} Tracking ID copiati`);
+  }).catch(() => {
+    // Fallback
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    showToast(`📋 ${tids.length} Tracking ID copiati`);
+  });
+}
+
+document.getElementById('copyTidsBtn')?.addEventListener('click', function() {
+  copyAllTrackingIds(finalResults);
+});
 
 /* ---------- DOWNLOAD ---------- */
 
@@ -300,7 +329,6 @@ document.getElementById('downloadCsvBtn').addEventListener('click', function() {
   if (finalResults.length === 0) return;
   const exportData = finalResults.map(r => ({
     'DSP Name': r['DSP Name'],
-    'Driver Id': r['Driver Id'],
     'Route Code': r['Route Code'],
     'Tracking ID': r['Tracking ID'],
     'Address': r['Address'],
@@ -325,7 +353,6 @@ document.getElementById('downloadXlsxBtn').addEventListener('click', function() 
   if (finalResults.length === 0) return;
   const exportData = finalResults.map(r => ({
     'DSP Name': r['DSP Name'],
-    'Driver Id': r['Driver Id'],
     'Route Code': r['Route Code'],
     'Tracking ID': r['Tracking ID'],
     'Address': r['Address'],
@@ -339,7 +366,7 @@ document.getElementById('downloadXlsxBtn').addEventListener('click', function() 
   exportToXlsx(exportData, `Missing_${getDateStamp()}.xlsx`);
 });
 
-/* ---------- HISTORY (resto invariato) ---------- */
+/* ---------- HISTORY ---------- */
 
 async function saveToHistory() {
   const entry = {
@@ -347,19 +374,20 @@ async function saveToHistory() {
     file1Name, file2Name,
     file1Count: file1Data.length, file2Count: file2Data.length,
     matchCount: finalResults.length,
-    // Salva risultati con Last Updated Time per cross-page
     results: finalResults.map(r => ({
-      'DSP Name': r['DSP Name'], 'Driver Id': r['Driver Id'],
-      'Route Code': r['Route Code'], 'Tracking ID': r['Tracking ID'],
-      'Address': r['Address'], 'City': r['City'],
-      'State': r['State'], 'Reason': r['Reason'],
+      'DSP Name': r['DSP Name'],
+      'Route Code': r['Route Code'],
+      'Tracking ID': r['Tracking ID'],
+      'Address': r['Address'],
+      'City': r['City'],
+      'State': r['State'],
+      'Reason': r['Reason'],
       'Last Updated Time': r['Last Updated Time']
     }))
   };
   try {
     await dbAdd(entry);
     await renderHistory();
-    // Notifica anche la pagina Invio Missing che c'è un nuovo confronto
     if (typeof updateLastComparisonInfo === 'function') {
       updateLastComparisonInfo();
     }
@@ -383,36 +411,44 @@ async function renderHistory() {
                dateStr.toLowerCase().includes(filter);
       })
     : historyCache;
+
   const meta = document.getElementById('historyMeta');
   meta.textContent = filter
     ? `${filtered.length} di ${historyCache.length} confronti (filtrati per "${filter}")`
     : `${historyCache.length} confronti salvati su Supabase`;
+
   const container = document.getElementById('historyList');
   if (filtered.length === 0) {
-    container.innerHTML = `<div class="history-empty">${historyCache.length === 0 ? 'Nessun confronto salvato.' : 'Nessun risultato per il filtro.'}</div>`;
+    container.innerHTML = `<div class="history-empty">${historyCache.length === 0 ? 'Nessun confronto salvato.' : 'Nessun risultato per la ricerca.'}</div>`;
     return;
   }
+
   container.innerHTML = '';
   filtered.forEach(entry => {
     const date = new Date(entry.date);
-    const dateStr = date.toLocaleString('it-IT', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+    const dateStr = date.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     const item = document.createElement('div');
     item.className = 'history-item';
     item.innerHTML = `
-      <div class="info">
-        <span class="date">${escapeHtml(dateStr)}</span>
-        <span class="files">📁 ${escapeHtml(entry.file1Name)} ↔ ${escapeHtml(entry.file2Name)}</span>
-        <span class="files">${entry.file1Count} righe × ${entry.file2Count} righe</span>
+      <div class="history-item-left">
+        <span class="history-item-date">📅 ${dateStr}</span>
+        <span class="history-item-meta">
+          📄 ${escapeHtml(entry.file1Name || '—')} ↔ ${escapeHtml(entry.file2Name || '—')}
+        </span>
+        <span class="history-item-stats">
+          🎯 <strong>${entry.matchCount}</strong> match · 
+          📄 ${entry.file1Count || 0} + ${entry.file2Count || 0} righe
+        </span>
       </div>
-      <span class="badge">${entry.matchCount} match</span>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button class="secondary" data-action="reload" data-id="${entry.id}">Ricarica</button>
-        <button class="secondary" data-action="export-xlsx" data-id="${entry.id}">📊 Excel</button>
-        <button class="danger" data-action="delete" data-id="${entry.id}">🗑️</button>
+      <div class="history-item-right">
+        <button data-action="reload" data-id="${entry.id}" title="Ricarica nella tabella">🔄 Carica</button>
+        <button data-action="export-xlsx" data-id="${entry.id}" title="Esporta in Excel">📊 Excel</button>
+        <button data-action="delete" data-id="${entry.id}" class="danger" title="Elimina">🗑️</button>
       </div>
     `;
     container.appendChild(item);
   });
+
   container.querySelectorAll('button').forEach(btn => btn.addEventListener('click', handleHistoryAction));
 }
 
@@ -422,9 +458,9 @@ async function handleHistoryAction(e) {
   try {
     const entry = await dbGet(id);
     if (!entry) { showToast('⚠️ Voce non trovata'); return; }
+
     if (action === 'reload') {
       finalResults = entry.results || [];
-      // Ricalcola recurrence anche per dati storici ricaricati
       await computeRecurrence();
       renderTable(finalResults);
       document.getElementById('countMatches').textContent = finalResults.length;
@@ -432,26 +468,31 @@ async function handleHistoryAction(e) {
       document.getElementById('countFile2').textContent = entry.file2Count;
       document.getElementById('downloadXlsxBtn').disabled = false;
       document.getElementById('downloadCsvBtn').disabled = false;
-      showToast(`📂 Caricato: ${entry.matchCount} match`);
+      document.getElementById('copyTidsBtn').disabled = finalResults.length === 0;
+      showToast(`📂 Caricato: ${finalResults.length} match`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
     else if (action === 'export-xlsx') {
       const d = new Date(entry.date);
       const pad = n => String(n).padStart(2, '0');
-      const stamp = `${pad(d.getDate())}_${pad(d.getMonth()+1)}_${d.getFullYear()}`;
+      const stamp = `${pad(d.getDate())}_${pad(d.getMonth() + 1)}_${d.getFullYear()}`;
       exportToXlsx(entry.results, `Missing_${stamp}.xlsx`);
     }
     else if (action === 'delete') {
       if (!confirm('Eliminare questo confronto?')) return;
-      await dbDelete(id); await renderHistory();
+      await dbDelete(id);
+      await renderHistory();
       showToast('🗑️ Confronto eliminato');
     }
-  } catch (err) { showToast('⚠️ Errore: ' + err.message); }
+  } catch (err) {
+    showToast('⚠️ Errore: ' + err.message);
+  }
 }
 
 document.getElementById('clearHistoryBtn').addEventListener('click', async function() {
   if (!confirm('Eliminare TUTTA la cronologia da Supabase?')) return;
-  await dbClear(); await renderHistory();
+  await dbClear();
+  await renderHistory();
   showToast('🗑️ Cronologia svuotata');
 });
 

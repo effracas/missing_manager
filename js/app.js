@@ -1,6 +1,6 @@
 /* ============================================================
    APP - Bootstrap + pagine Invio Missing & Log
-   v3.4 — Cross-Page + Last Updated + State Filter + Recurrence + Unified UI
+   v4.0 — No Driver Id, Route-based, Copy TID
 ============================================================ */
 
 window.invMissingData = [];
@@ -66,7 +66,6 @@ document.getElementById('loadFromHistoryBtn')?.addEventListener('click', async f
 
     window.invMissingData = entry.results.map(r => ({
       'DSP Name': r['DSP Name'] || '',
-      'Driver Id': r['Driver Id'] || '',
       'Route Code': r['Route Code'] || '',
       'Tracking ID': r['Tracking ID'] || '',
       'Address': r['Address'] || '',
@@ -199,7 +198,7 @@ async function handleInvMultiFiles(files) {
 }
 
 /* ============================================================
-   COMPARE LOGIC — Filtri: oggi + State (Received/Delivered)
+   COMPARE LOGIC — Filtri: oggi + State (no Driver)
 ============================================================ */
 
 async function invAutoCompare() {
@@ -247,7 +246,6 @@ async function invAutoCompare() {
 
     window.invFinalResults.push({
       'DSP Name': rowM['DSP Name'] || '',
-      'Driver Id': rowM['Driver Id'] || '',
       'Route Code': rowM['Route Code'] || '',
       'Tracking ID': tid,
       'Address': rowM['Address'] || '',
@@ -279,10 +277,6 @@ async function invAutoCompare() {
   );
 }
 
-/**
- * FIX: Aggiorna la sub-label della card "Esclusi"
- * Usa .closest() per trovare la stat-card e .stat-sub per la classe corretta
- */
 function updateExcludedSubtext(byToday, byState) {
   const statCard = document.getElementById('invCountExcluded')?.closest('.stat-card');
   if (!statCard) return;
@@ -317,7 +311,7 @@ function getAllDspsToShow() {
 }
 
 /* ============================================================
-   RENDER: gruppi DSP con tabelle dettagliate
+   RENDER: gruppi DSP con tabelle (no Driver Id) + copy TID
 ============================================================ */
 
 function renderDspGroups() {
@@ -376,7 +370,6 @@ function renderDspGroups() {
       content = `${warnMsg}<div class="dsp-table-wrap">
         <table>
           <thead><tr>
-            <th>Driver Id</th>
             <th>Route Code</th>
             <th>Tracking ID</th>
             <th>State</th>
@@ -392,9 +385,8 @@ function renderDspGroups() {
               const daysLabel = days === null ? '—' : (days === 0 ? 'oggi' : days === 1 ? 'ieri' : `${days}gg`);
               return `
                 <tr>
-                  <td>${escapeHtml(r['Driver Id'])}</td>
                   <td>${escapeHtml(r['Route Code'])}</td>
-                  <td>${escapeHtml(r['Tracking ID'])}</td>
+                  <td class="tid-cell" data-tid="${escapeHtml(r['Tracking ID'])}" title="Click per copiare">${escapeHtml(r['Tracking ID'])}</td>
                   <td><span class="state-badge">${escapeHtml(r['State'])}</span></td>
                   <td>${escapeHtml(r['Address'])}</td>
                   <td>${escapeHtml(r['City'])}</td>
@@ -415,6 +407,7 @@ function renderDspGroups() {
           ${badge}${formatBadge}${typeBadge}${configBadge}
         </div>
         <div class="dsp-actions">
+          ${!isEmpty ? `<button data-action="copy-tids" data-dsp="${escapeHtml(dsp)}" title="Copia tutti i Tracking ID">📋 Copia TID</button>` : ''}
           <button data-action="preview-slack" data-dsp="${escapeHtml(dsp)}">
             👁️ Anteprima ${isConfigured ? '& Invia' : '(no invio)'}
           </button>
@@ -426,11 +419,14 @@ function renderDspGroups() {
     container.appendChild(group);
   });
 
+  // Bind actions
   container.querySelectorAll('button[data-action]').forEach(btn => btn.addEventListener('click', handleDspAction));
+  // Bind click-to-copy su TID cells
+  container.querySelectorAll('.tid-cell').forEach(cell => cell.addEventListener('click', handleTidCellClick));
 }
 
 /* ============================================================
-   ACTIONS: anteprima Slack + export Excel singolo DSP
+   ACTIONS: anteprima Slack + export Excel + copy TID
 ============================================================ */
 
 async function handleDspAction(e) {
@@ -449,7 +445,6 @@ async function handleDspAction(e) {
     if (!rows || rows.length === 0) return;
 
     const cleanRows = rows.map(r => ({
-      'Driver Id': r['Driver Id'],
       'Route Code': r['Route Code'],
       'Tracking ID': r['Tracking ID'],
       'State': r['State'],
@@ -464,6 +459,16 @@ async function handleDspAction(e) {
       `Missing_${dsp.replace(/[^a-z0-9]/gi, '_')}_${getDateStamp()}.xlsx`,
       dsp.substring(0, 30)
     );
+  }
+  else if (action === 'copy-tids') {
+    const rows = window.invGroupedByDsp[dsp];
+    if (!rows || rows.length === 0) return;
+    const tids = rows.map(r => r['Tracking ID']).filter(Boolean);
+    navigator.clipboard.writeText(tids.join('\n')).then(() => {
+      showToast(`📋 ${tids.length} Tracking ID copiati (${dsp})`);
+    }).catch(() => {
+      showToast('⚠️ Impossibile copiare');
+    });
   }
 }
 
@@ -605,7 +610,6 @@ document.getElementById('invDownloadAllBtn').addEventListener('click', function(
   const mapForExport = (rows, includeDsp) => rows.map(r => {
     const out = {};
     if (includeDsp) out['DSP Name'] = r['DSP Name'];
-    out['Driver Id'] = r['Driver Id'];
     out['Route Code'] = r['Route Code'];
     out['Tracking ID'] = r['Tracking ID'];
     out['State'] = r['State'];
@@ -725,7 +729,7 @@ async function renderSendLog() {
 }
 
 /* ============================================================
-   LOG: event bindings (search, filter, export, clear)
+   LOG: event bindings
 ============================================================ */
 
 document.getElementById('logSearch').addEventListener('input', renderSendLog);
@@ -786,7 +790,7 @@ document.getElementById('logClearBtn').addEventListener('click', async function(
 });
 
 /* ============================================================
-   TAB SWITCHING — con auto-refresh contestuale
+   TAB SWITCHING
 ============================================================ */
 
 document.querySelectorAll('.tab').forEach(tab => {
@@ -797,20 +801,14 @@ document.querySelectorAll('.tab').forEach(tab => {
     this.classList.add('active');
     document.getElementById(pageId).classList.add('active');
 
-    if (pageId === 'page-log') {
-      renderSendLog();
-    }
-    if (pageId === 'page-compare' && typeof renderHistory === 'function') {
-      renderHistory();
-    }
-    if (pageId === 'page-invio') {
-      updateLastComparisonInfo();
-    }
+    if (pageId === 'page-log') renderSendLog();
+    if (pageId === 'page-compare' && typeof renderHistory === 'function') renderHistory();
+    if (pageId === 'page-invio') updateLastComparisonInfo();
   });
 });
 
 /* ============================================================
-   CONFIG MODAL: open/close + add DSP + clear all
+   CONFIG MODAL
 ============================================================ */
 
 document.getElementById('openConfigBtn').addEventListener('click', async function() {
@@ -913,7 +911,7 @@ document.getElementById('importConfigFile').addEventListener('change', function(
 });
 
 /* ============================================================
-   BOOTSTRAP — Avvio app
+   BOOTSTRAP
 ============================================================ */
 
 window.addEventListener('DOMContentLoaded', async function() {
@@ -933,17 +931,9 @@ window.addEventListener('DOMContentLoaded', async function() {
     await updateLastComparisonInfo();
     await renderSendLog();
 
-    if (typeof startRealtimeSync === 'function') {
-      startRealtimeSync();
-    }
-
-    if (typeof setupRtCounterClick === 'function') {
-      setupRtCounterClick();
-    }
-
-    if (typeof startPresence === 'function') {
-      startPresence();
-    }
+    if (typeof startRealtimeSync === 'function') startRealtimeSync();
+    if (typeof setupRtCounterClick === 'function') setupRtCounterClick();
+    if (typeof startPresence === 'function') startPresence();
 
     showToast('✅ App pronta');
   } catch (e) {

@@ -1,65 +1,71 @@
 /* ============================================================
    SLACK - Template messaggi + invio con retry
+   v4.0 — Route-based grouping (no Driver Id)
 ============================================================ */
 
-function groupByDriverSorted(rows) {
+function groupByRouteSorted(rows) {
   const groups = {};
   rows.forEach(r => {
-    const driver = (r['Driver Id'] || '').trim() || UNKNOWN_DRIVER_LABEL;
-    if (!groups[driver]) groups[driver] = [];
-    groups[driver].push(r);
+    const route = (r['Route Code'] || '').trim() || UNKNOWN_ROUTE_LABEL;
+    if (!groups[route]) groups[route] = [];
+    groups[route].push(r);
   });
   return Object.keys(groups)
-    .map(driver => ({ driver, rows: groups[driver] }))
+    .map(route => ({ route, rows: groups[route] }))
     .sort((a, b) => {
       if (b.rows.length !== a.rows.length) return b.rows.length - a.rows.length;
-      return a.driver.localeCompare(b.driver);
+      return a.route.localeCompare(b.route);
     });
 }
 
 function buildSlackText(dsp, rows) {
   const yesterday = getYesterdayString();
-  const closing = `\n\nGrazie e Buon Lavoro! 🚚`;
+  const closing = '\n\nGrazie e Buon Lavoro! 🚚';
 
+  // Caso: nessun pacco missing
   if (!rows || rows.length === 0) {
     return {
-      text: `Buongiorno, non ci risultano pacchi Missing relativi a ieri (${yesterday}).${closing}`,
+      text: 'Buongiorno, non ci risultano pacchi Missing relativi a ieri (' + yesterday + ').' + closing,
       mode: 'empty'
     };
   }
 
-  const intro = `Buongiorno, trovate di seguito i *${rows.length}* pacchi usciti su strada il ${yesterday} e non rientrati al debrief o riprocessati oggi.\nVi invitiamo a rispondere quanto prima.`;
+  const intro = 'Buongiorno, trovate di seguito i *' + rows.length + '* pacchi usciti su strada il ' + yesterday + ' e non rientrati al debrief o riprocessati oggi.\nVi invitiamo a rispondere quanto prima.';
+  const separator = '\n─────────────────────────────────────\n';
 
-  const driverGroups = groupByDriverSorted(rows);
+  const routeGroups = groupByRouteSorted(rows);
 
+  // Caso: formato DETTAGLIATO (pochi pacchi)
   if (rows.length <= HYBRID_THRESHOLD) {
-    const sections = driverGroups.map(g => {
+    const sections = routeGroups.map(g => {
       const pluralLabel = g.rows.length === 1 ? 'pacco' : 'pacchi';
-      const header = `👤 Driver: \`${g.driver}\` (${g.rows.length} ${pluralLabel})`;
+      const header = '🚛 Route: *' + g.route + '* (' + g.rows.length + ' ' + pluralLabel + ')';
       const lines = g.rows.map(r => {
-        return `  • \`${r['Tracking ID']}\` | Route: *${r['Route Code']}* | ${r['Address']} — ${r['City']}`;
+        return '  • `' + r['Tracking ID'] + '` | ' + r['Address'] + ' — ' + r['City'];
       });
-      return `${header}\n${lines.join('\n')}`;
+      return header + '\n' + lines.join('\n');
     });
     const body = sections.join('\n\n');
     return {
-      text: `${intro}\n─────────────────────────────────────\n\n${body}${closing}`,
+      text: intro + separator + '\n' + body + closing,
       mode: 'detailed'
     };
   }
 
-  const compactLines = driverGroups.map(g => {
+  // Caso: formato COMPATTO (molti pacchi)
+  const compactLines = routeGroups.map(g => {
     const trackings = g.rows.map(r => r['Tracking ID']);
-    const visible = trackings.slice(0, MAX_TRACKINGS_PER_DRIVER);
+    const visible = trackings.slice(0, MAX_TRACKINGS_PER_ROUTE);
     const overflow = trackings.length - visible.length;
     let idsText = visible.join(', ');
-    if (overflow > 0) idsText += `... +${overflow}`;
-    return `*Driver \`${g.driver}\`* (${g.rows.length}): ${idsText}`;
+    if (overflow > 0) idsText += '... +' + overflow;
+    return '*Route `' + g.route + '`* (' + g.rows.length + '): ' + idsText;
   });
   const compactBody = compactLines.join('\n');
-  const footer = `\n\n📋 _Dettagli completi (Route, Address, City) nel file Excel allegato._`;
+  const footer = '\n\n📋 _Dettagli completi (Address, City) nel file Excel allegato._';
+
   return {
-    text: `${intro}\n─────────────────────────────────────\n${compactBody}${footer}${closing}`,
+    text: intro + separator + compactBody + footer + closing,
     mode: 'compact'
   };
 }
@@ -90,46 +96,58 @@ async function sendToSlackWithRetry(webhookUrl, webhookType, text, dspName, rowC
     try {
       const response = await fetch(webhookUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },  // ⚠️ Evita preflight
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
 
       lastStatus = response.status;
 
       if (response.ok) {
-        return { success: true, httpStatus: response.status, attempts: attempt, error: null };
+        return {
+          success: true,
+          httpStatus: response.status,
+          error: null,
+          attempts: attempts
+        };
       }
 
-      if (isRetriableStatus(response.status) && attempt < MAX_RETRY_ATTEMPTS) {
-        const retryAfter = response.headers.get('Retry-After');
-        const baseDelay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1);
-        const delay = retryAfter ? Math.min(parseInt(retryAfter) * 1000, 30000) : baseDelay;
-        console.warn(`⏳ Tentativo ${attempt}/${MAX_RETRY_ATTEMPTS} fallito (${response.status}). Retry in ${delay}ms...`);
-        await sleep(delay);
-        continue;
+      // Non-retriable error
+      if (!isRetriableStatus(response.status)) {
+        let errorText = '';
+        try { errorText = await response.text(); } catch (e) {}
+        return {
+          success: false,
+          httpStatus: response.status,
+          error: 'HTTP ' + response.status + (errorText ? ': ' + errorText.substring(0, 200) : ''),
+          attempts: attempts
+        };
       }
 
-      let errorBody = '';
-      try { errorBody = await response.text(); } catch (e) {}
-      lastError = `HTTP ${response.status}: ${errorBody.substring(0, 200) || response.statusText}`;
-      break;
-
-    } catch (err) {
-      lastError = `Network: ${err.message}`;
-      lastStatus = null;
+      // Retriable error — wait before next attempt
+      lastError = 'HTTP ' + response.status;
       if (attempt < MAX_RETRY_ATTEMPTS) {
         const delay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1);
-        console.warn(`⏳ Errore rete tentativo ${attempt}/${MAX_RETRY_ATTEMPTS}: ${err.message}. Retry in ${delay}ms...`);
+        console.warn('Slack retry ' + attempt + '/' + MAX_RETRY_ATTEMPTS + ' — waiting ' + delay + 'ms (HTTP ' + response.status + ')');
         await sleep(delay);
-        continue;
+      }
+
+    } catch (networkError) {
+      lastError = networkError.message || 'Network error';
+      lastStatus = null;
+
+      if (attempt < MAX_RETRY_ATTEMPTS) {
+        const delay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1);
+        console.warn('Slack retry ' + attempt + '/' + MAX_RETRY_ATTEMPTS + ' — network error, waiting ' + delay + 'ms');
+        await sleep(delay);
       }
     }
   }
 
+  // All attempts failed
   return {
     success: false,
     httpStatus: lastStatus,
-    attempts: attempts,
-    error: lastError || 'Errore sconosciuto'
+    error: lastError || 'Max retry raggiunto',
+    attempts: attempts
   };
 }

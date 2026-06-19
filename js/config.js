@@ -1,6 +1,6 @@
 /* ============================================================
    CONFIG - Costanti globali e credenziali Supabase
-   v3.2.1 — Consolidato + Last Updated + State filter
+   v4.0 — No Driver Id, Copy TID, Route-based grouping
 ============================================================ */
 
 // 🔑 Credenziali Supabase
@@ -13,7 +13,7 @@ const MAX_SEND_LOG = 500;
 const SLACK_CHAR_LIMIT = 40000;
 const WORKFLOW_VAR_LIMIT = 4000;
 const BULK_DELAY_MS = 1200;
-const CONFIG_EXPORT_VERSION = 1;
+const CONFIG_EXPORT_VERSION = 3;
 
 // Retry policy
 const MAX_RETRY_ATTEMPTS = 3;
@@ -22,10 +22,10 @@ const RETRY_STATUS_CODES = [408, 429, 500, 502, 503, 504];
 
 // Slack template
 const HYBRID_THRESHOLD = 20;
-const MAX_TRACKINGS_PER_DRIVER = 10;
-const UNKNOWN_DRIVER_LABEL = 'Sconosciuto';
+const MAX_TRACKINGS_PER_ROUTE = 10;
+const UNKNOWN_ROUTE_LABEL = 'Senza Route';
 
-// CSV validation
+// CSV validation (colonne per riconoscimento file — Driver Id resta per detection ma non viene usato)
 const REQUIRED_FILE1 = ['Query_Item', 'Address_Line_1', 'City'];
 const REQUIRED_FILE2 = ['Tracking ID', 'DSP Name', 'Last Scan By', 'Route Code', 'State', 'Reason'];
 const REQUIRED_INV_MISSING = ['DSP Name', 'Driver Id', 'Route Code', 'Tracking ID', 'Address', 'City'];
