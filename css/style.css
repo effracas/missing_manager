@@ -2391,3 +2391,50 @@ tbody tr:last-child td {
   50% { transform: scale(1.05); }
   100% { transform: scale(1); }
 }
+
+/* ---------- History Item Summary Row ---------- */
+.history-item-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.history-date {
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.history-match {
+  font-weight: 700;
+  color: #6366f1;
+}
+
+.history-author {
+  color: #6d28d9;
+  font-weight: 500;
+}
+
+.history-item-files {
+  display: block;
+  font-size: 0.78rem;
+  color: #6b7280;
+  margin-top: 2px;
+}
+
+/* ---------- Log Author Badge ---------- */
+.log-author-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #ede9fe;
+  color: #6d28d9;
+  margin-left: 6px;
+  white-space: nowrap;
+}

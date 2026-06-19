@@ -25,7 +25,7 @@ const HYBRID_THRESHOLD = 20;
 const MAX_TRACKINGS_PER_ROUTE = 10;
 const UNKNOWN_ROUTE_LABEL = 'Senza Route';
 
-// CSV validation (colonne per riconoscimento file — Driver Id resta per detection ma non viene usato)
+// CSV validation
 const REQUIRED_FILE1 = ['Query_Item', 'Address_Line_1', 'City'];
 const REQUIRED_FILE2 = ['Tracking ID', 'DSP Name', 'Last Scan By', 'Route Code', 'State', 'Reason'];
 const REQUIRED_INV_MISSING = ['DSP Name', 'Driver Id', 'Route Code', 'Tracking ID', 'Address', 'City'];

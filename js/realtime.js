@@ -2,7 +2,7 @@
    REALTIME - Subscription live al log invii via Supabase
 ============================================================ */
 
-const RT_STATE = {
+var RT_STATE = {
   channel: null,
   status: 'idle',
   newEntriesCount: 0,
@@ -26,13 +26,13 @@ function startRealtimeSync() {
       { event: 'DELETE', schema: 'public', table: 'send_log' },
       handleRealtimeDelete
     )
-    .subscribe((status) => {
+    .subscribe(function(status) {
       console.log('Realtime status:', status);
       if (status === 'SUBSCRIBED') {
         updateRtIndicator('connected', 'Live attivo');
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         updateRtIndicator('disconnected', '⚠️ Disconnesso');
-        setTimeout(() => {
+        setTimeout(function() {
           if (RT_STATE.status === 'disconnected') {
             stopRealtimeSync();
             startRealtimeSync();
@@ -53,10 +53,10 @@ function stopRealtimeSync() {
 }
 
 function handleRealtimeInsert(payload) {
-  const row = payload.new;
+  var row = payload.new;
   if (!row) return;
 
-  const entry = {
+  var entry = {
     id: row.id,
     timestamp: row.timestamp,
     dsp: row.dsp,
@@ -69,10 +69,11 @@ function handleRealtimeInsert(payload) {
     mode: row.mode,
     attempts: row.attempts,
     charCount: row.char_count,
-    messagePreview: row.message_preview || ''
+    messagePreview: row.message_preview || '',
+    createdBy: row.created_by || null
   };
 
-  if (window.sendLogCache.some(l => l.id === entry.id)) return;
+  if (window.sendLogCache.some(function(l) { return l.id === entry.id; })) return;
 
   window.sendLogCache.unshift(entry);
   if (window.sendLogCache.length > MAX_SEND_LOG) {
@@ -81,50 +82,41 @@ function handleRealtimeInsert(payload) {
 
   RT_STATE.newEntryIds.add(entry.id);
 
-  const isOnLogPage = document.getElementById('page-log').classList.contains('active');
+  var isOnLogPage = document.getElementById('page-log').classList.contains('active');
 
   if (isOnLogPage) {
     renderSendLog();
-    setTimeout(() => {
-      const el = document.querySelector(`button[data-log-action="view"][data-id="${entry.id}"]`);
-      if (el) {
-        const item = el.closest('.history-item');
-        if (item) {
-          item.classList.add('rt-new');
-          setTimeout(() => item.classList.remove('rt-new'), 2000);
-        }
-      }
-    }, 100);
     drawTimelineChart();
   } else {
     RT_STATE.newEntriesCount++;
     updateRtCounter();
     if (RT_STATE.toastEnabled) {
-      const icon = entry.status === 'success' ? '✅' : '❌';
-      showToast(`${icon} Nuovo invio: ${entry.dsp} (live)`, 2500);
+      var icon = entry.status === 'success' ? '✅' : '❌';
+      var byUser = entry.createdBy ? ' da ' + entry.createdBy : '';
+      showToast(icon + ' Nuovo invio: ' + entry.dsp + byUser + ' (live)', 2500);
     }
   }
 }
 
 function handleRealtimeDelete(payload) {
-  const oldRow = payload.old;
+  var oldRow = payload.old;
   if (!oldRow || !oldRow.id) return;
 
-  const idx = window.sendLogCache.findIndex(l => l.id === oldRow.id);
+  var idx = window.sendLogCache.findIndex(function(l) { return l.id === oldRow.id; });
   if (idx === -1) return;
 
   window.sendLogCache.splice(idx, 1);
 
   if (document.getElementById('page-log').classList.contains('active')) {
     renderSendLog();
-    showToast(`🗑️ Voce eliminata (live sync)`, 2000);
+    showToast('🗑️ Voce eliminata (live sync)', 2000);
   }
 }
 
 function updateRtIndicator(status, label) {
   RT_STATE.status = status;
-  const dot = document.getElementById('rtDot');
-  const lbl = document.getElementById('rtLabel');
+  var dot = document.getElementById('rtDot');
+  var lbl = document.getElementById('rtLabel');
   if (!dot || !lbl) return;
 
   dot.classList.remove('connecting', 'connected', 'disconnected');
@@ -133,8 +125,8 @@ function updateRtIndicator(status, label) {
 }
 
 function updateRtCounter() {
-  const counter = document.getElementById('rtCounter');
-  const count = document.getElementById('rtNewCount');
+  var counter = document.getElementById('rtCounter');
+  var count = document.getElementById('rtNewCount');
   if (!counter || !count) return;
 
   if (RT_STATE.newEntriesCount > 0) {
@@ -146,7 +138,7 @@ function updateRtCounter() {
 }
 
 function setupRtCounterClick() {
-  const counter = document.getElementById('rtCounter');
+  var counter = document.getElementById('rtCounter');
   if (!counter) return;
   counter.addEventListener('click', function() {
     document.querySelector('.tab[data-page="page-log"]').click();
@@ -158,7 +150,7 @@ function resetRtCounter() {
   updateRtCounter();
 }
 
-window.addEventListener('online', () => {
+window.addEventListener('online', function() {
   console.log('🌐 Browser online — riconnessione realtime');
   if (RT_STATE.status === 'disconnected') {
     stopRealtimeSync();
@@ -166,12 +158,12 @@ window.addEventListener('online', () => {
   }
 });
 
-window.addEventListener('offline', () => {
+window.addEventListener('offline', function() {
   console.log('🌐 Browser offline');
   updateRtIndicator('disconnected', '🔌 Offline');
 });
 
-document.addEventListener('visibilitychange', () => {
+document.addEventListener('visibilitychange', function() {
   if (document.hidden) {
     RT_STATE.toastEnabled = false;
   } else {
@@ -182,6 +174,6 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-window.addEventListener('beforeunload', () => {
+window.addEventListener('beforeunload', function() {
   stopRealtimeSync();
 });
