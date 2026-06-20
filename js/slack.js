@@ -1,6 +1,6 @@
 /* ============================================================
-   SLACK - Template messaggi + invio con retry
-   v4.0 — Route-based grouping (no Driver Id)
+   SLACK - Template messaggi + invio via Cloudflare Worker Proxy
+   v4.1 — Route-based grouping, CORS fix
 ============================================================ */
 
 function groupByRouteSorted(rows) {
@@ -84,6 +84,11 @@ function isRetriableStatus(status) {
   return RETRY_STATUS_CODES.includes(status);
 }
 
+/* ============================================================
+   INVIO VIA CLOUDFLARE WORKER PROXY
+   Browser → Cloudflare Worker → Slack (no CORS)
+============================================================ */
+
 async function sendToSlackWithRetry(webhookUrl, webhookType, text, dspName, rowCount) {
   var payload = buildSlackPayload(text, webhookType, dspName, rowCount);
   var lastError = null;
@@ -93,48 +98,81 @@ async function sendToSlackWithRetry(webhookUrl, webhookType, text, dspName, rowC
   for (var attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
     attempts = attempt;
     try {
-      var response = await fetch(webhookUrl, {
+      var response = await fetch(SLACK_PROXY_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          webhookUrl: webhookUrl,
+          payload: payload
+        })
       });
 
-      lastStatus = response.status;
-
-      if (response.ok) {
-        return {
-          success: true,
-          httpStatus: response.status,
-          error: null,
-          attempts: attempts
-        };
+      // Proxy stesso in errore (5xx)
+      if (!response.ok && response.status >= 500) {
+        lastError = 'Proxy error HTTP ' + response.status;
+        lastStatus = response.status;
+        if (attempt < MAX_RETRY_ATTEMPTS) {
+          var proxyDelay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1);
+          console.warn('Proxy retry ' + attempt + '/' + MAX_RETRY_ATTEMPTS + ' — waiting ' + proxyDelay + 'ms');
+          await sleep(proxyDelay);
+          continue;
+        }
+        return { success: false, httpStatus: lastStatus, error: lastError, attempts: attempts };
       }
 
-      if (!isRetriableStatus(response.status)) {
-        var errorText = '';
-        try { errorText = await response.text(); } catch (e) {}
+      var result;
+      try {
+        result = await response.json();
+      } catch (parseErr) {
         return {
           success: false,
           httpStatus: response.status,
-          error: 'HTTP ' + response.status + (errorText ? ': ' + errorText.substring(0, 200) : ''),
+          error: 'Risposta proxy non valida',
           attempts: attempts
         };
       }
 
-      lastError = 'HTTP ' + response.status;
+      // Errore di validazione dal proxy
+      if (result.error && !result.status) {
+        return {
+          success: false,
+          httpStatus: response.status,
+          error: result.error,
+          attempts: attempts
+        };
+      }
+
+      lastStatus = result.status || response.status;
+
+      // Slack OK
+      if (result.ok) {
+        return { success: true, httpStatus: result.status, error: null, attempts: attempts };
+      }
+
+      // Slack errore non retriable
+      if (!isRetriableStatus(result.status)) {
+        return {
+          success: false,
+          httpStatus: result.status,
+          error: 'HTTP ' + result.status + (result.body ? ': ' + String(result.body).substring(0, 200) : ''),
+          attempts: attempts
+        };
+      }
+
+      // Retriable — aspetta e riprova
+      lastError = 'HTTP ' + result.status;
       if (attempt < MAX_RETRY_ATTEMPTS) {
         var delay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1);
-        console.warn('Slack retry ' + attempt + '/' + MAX_RETRY_ATTEMPTS + ' — waiting ' + delay + 'ms (HTTP ' + response.status + ')');
+        console.warn('Slack retry ' + attempt + '/' + MAX_RETRY_ATTEMPTS + ' — waiting ' + delay + 'ms (HTTP ' + result.status + ')');
         await sleep(delay);
       }
 
     } catch (networkError) {
       lastError = networkError.message || 'Network error';
       lastStatus = null;
-
       if (attempt < MAX_RETRY_ATTEMPTS) {
         var netDelay = RETRY_BASE_DELAY_MS * Math.pow(2, attempt - 1);
-        console.warn('Slack retry ' + attempt + '/' + MAX_RETRY_ATTEMPTS + ' — network error, waiting ' + netDelay + 'ms');
+        console.warn('Network retry ' + attempt + '/' + MAX_RETRY_ATTEMPTS + ' — waiting ' + netDelay + 'ms');
         await sleep(netDelay);
       }
     }

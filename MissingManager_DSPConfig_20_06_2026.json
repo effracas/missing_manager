@@ -1,0 +1,31 @@
+{
+  "version": 3,
+  "exported_at": "2026-06-20T13:20:56.084Z",
+  "webhooks": {
+    "VR TRASPORTI SRL": {
+      "url": "https://hooks.slack.com/triggers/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",
+      "displayName": "VR Trasporti srl",
+      "webhookType": "workflow"
+    },
+    "TW": {
+      "url": "https://hooks.slack.com/triggers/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",
+      "displayName": "TW",
+      "webhookType": "workflow"
+    },
+    "TDU SRL": {
+      "url": "https://hooks.slack.com/triggers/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",
+      "displayName": "tdu srl",
+      "webhookType": "workflow"
+    },
+    "CONDOR SRL": {
+      "url": "https://hooks.slack.com/triggers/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",
+      "displayName": "CONDOR SRL",
+      "webhookType": "workflow"
+    },
+    "A.T. TRASPORTI SRL": {
+      "url": "https://hooks.slack.com/triggers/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",
+      "displayName": "A.T. TRASPORTI SRL",
+      "webhookType": "workflow"
+    }
+  }
+}

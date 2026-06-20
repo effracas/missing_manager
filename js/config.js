@@ -6,6 +6,8 @@
 // 🔑 Credenziali Supabase
 const SUPABASE_URL = 'https://xcrizxjhpkmiyfnfzejs.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhjcml6eGpocGttaXlmbmZ6ZWpzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk0ODAyMDksImV4cCI6MjA5NTA1NjIwOX0.rxGqEgIRHQ7VfyKhTexn2Yy9BaenVB0NUDvDUIO2tNs';
+// 🔌 Slack Proxy (Cloudflare Worker)
+const SLACK_PROXY_URL = 'https://slack-proxy.effracas.workers.dev/';
 
 // Limiti app
 const MAX_HISTORY = 100;
