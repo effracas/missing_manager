@@ -1,200 +1,256 @@
-# 📦 Missing Manager v4.0
+# 📦 Missing Manager v3.2
 
-**Gestione pacchi missing con invio Slack automatizzato**
+> Dashboard professionale per la gestione dei pacchi Missing con invio Slack automatizzato, persistenza Supabase, sync real-time e presence multi-utente.
 
-Applicazione web per il tracciamento e la gestione dei pacchi missing nel network logistico Amazon DSP. Permette di confrontare report CSV, identificare pacchi non rientrati, calcolare ricorrenze e inviare notifiche automatiche via Slack ai DSP.
-
-> Sviluppato da **effracas**
-
----
-
-# 🚀 Funzionalità principali
-
-## 📊 Generatore CSV
-- Upload drag & drop con riconoscimento automatico dei file (GCRS / SCC)
-- Confronto automatico tra report GCRS e SearchResults
-- Calcolo ricorrenza
-- Export CSV ed Excel (.xlsx)
-- Cronologia su Supabase
-
-## 📤 Invio Missing
-- Caricamento da cronologia
-- Upload SearchResults aggiornato
-- Filtri automatici
-- Raggruppamento per DSP
-- Anteprima Slack
-- Invio bulk con retry
-
-## 📋 Log Invii
-- Cronologia completa
-- Tracciamento autore
-- Timeline ultimi 7 giorni
-- Realtime via Supabase
-
-## ⚙️ Configurazione DSP
-- Gestione webhook
-- Backup / Restore JSON
-- Import massivo
-
-## 👥 Presenza Online
-- Utenti online realtime
-- Avatar colorati
-- Notifiche join/leave
+![Version](https://img.shields.io/badge/version-3.2-blue)
+![Stack](https://img.shields.io/badge/stack-Vanilla%20JS%20%2B%20Supabase-green)
+![Deploy](https://img.shields.io/badge/deploy-Netlify-00C7B7)
 
 ---
 
-# 🏗️ Architettura
+## ✨ Features
 
-```text
-/
-├── index.html
-├── css/
-│   └── style.css
-├── js/
-│   ├── config.js
-│   ├── utils.js
-│   ├── db.js
-│   ├── slack.js
-│   ├── ui.js
-│   ├── history.js
-│   ├── realtime.js
-│   ├── presence.js
-│   └── app.js
-└── assets/
-    └── icons/
-        └── favicon.svg
-```
-# 📋 Requisiti
+- 📊 **Generatore CSV** — confronto GCRS ↔ SCC con storico persistente
+- 📤 **Invio Missing** — template Slack ibrido (dettagliato/compatto) con retry automatico
+- 📋 **Log invii** — tracciamento HTTP status + chart timeline 7 giorni
+- ⚙️ **Config DSP** — webhook Slack (Incoming + Workflow Builder) con auto-detect
+- 🔴 **Realtime sync** — log condiviso live tra browser via Supabase Realtime
+- 👥 **Presence** — vedi chi sta usando l'app in tempo reale con avatar
+- 💾 **Backup/Restore** — export/import config DSP in JSON
+- 🔁 **Auto-retry** — exponential backoff su errori transitori (429, 5xx)
+- 🌐 **Multi-tenant ready** — preparato per Supabase Auth
 
-- Chrome 80+, Firefox 72+, Safari 13.1+, Edge 80+
-- Account Supabase
-- Connessione Internet
+---
 
-# ⚡ Setup
+## 🏗️ Stack Tecnologico
 
-## 1. Database Supabase
+| Componente | Tecnologia |
+|---|---|
+| Frontend | Vanilla JavaScript (no framework) |
+| Database | Supabase (PostgreSQL) |
+| Realtime | Supabase Realtime (WebSocket) |
+| Presence | Supabase Presence (in-memory channel) |
+| CSV parsing | [PapaParse](https://www.papaparse.com/) |
+| Excel export | [SheetJS xlsx](https://sheetjs.com/) |
+| Chart | Canvas 2D vanilla |
+| Hosting | Netlify (static) |
 
-```sql
-CREATE TABLE comparisons (
-  id BIGSERIAL PRIMARY KEY,
-  date TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+---
 
-CREATE TABLE slack_webhooks (
-  dsp TEXT PRIMARY KEY,
-  url TEXT NOT NULL
-);
+## 🚀 Quick Start
 
-CREATE TABLE send_log (
-  id BIGSERIAL PRIMARY KEY,
-  timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+### 1. Setup Supabase
 
-CREATE TABLE excluded_drivers (
-  id BIGSERIAL PRIMARY KEY,
-  driver_id TEXT UNIQUE NOT NULL
-);
+1. Crea un progetto gratuito su [supabase.com](https://supabase.com)
+2. Vai su **SQL Editor** e incolla il contenuto di `data/schema.sql`
+3. Esegui lo script — verranno create 3 tabelle + policy RLS + Realtime
+4. Vai su **Settings → API** e copia:
+   - `Project URL` → es. `https://abcdef.supabase.co`
+   - `anon public key` → es. `eyJhbGciOi...`
 
-ALTER PUBLICATION supabase_realtime ADD TABLE send_log;
-```
+### 2. Configura l'app
 
-## 2. Configurazione credenziali
+Apri `js/config.js` e sostituisci:
 
 ```javascript
-const SUPABASE_URL = 'https://TUO-PROGETTO.supabase.co';
-const SUPABASE_ANON_KEY = 'TUA-ANON-KEY';
+const SUPABASE_URL = 'https://YOUR_PROJECT.supabase.co';
+const SUPABASE_ANON_KEY = 'YOUR_ANON_KEY';
 ```
 
-## 3. Row Level Security
+### 3. Sviluppo locale
 
+```bash
+# Python
+python3 -m http.server 8000
+
+# Node
+npx serve .
+
+# VS Code: estensione "Live Server"
+```
+
+Apri **http://localhost:8000**
+
+### 4. Deploy su Netlify
+
+#### **Metodo Drag & Drop (più veloce)**
+1. Vai su [app.netlify.com/drop](https://app.netlify.com/drop)
+2. Trascina la cartella `missing-manager/`
+3. ✅ Online in 10 secondi
+
+#### **Metodo Git (consigliato per CI/CD)**
+```bash
+git init
+git add .
+git commit -m "Initial commit"
+git branch -M main
+git remote add origin https://github.com/USER/missing-manager.git
+git push -u origin main
+```
+
+Poi su Netlify: **Add new site → Import from Git** → seleziona il repo → Deploy.
+
+---
+
+## 📂 Struttura del Progetto
+
+```
+missing-manager/
+│
+├── index.html              Entry point HTML
+├── netlify.toml            Config Netlify (cache, headers, redirects)
+├── README.md               Questo file
+├── .gitignore              File da escludere da Git
+│
+├── css/
+│   └── style.css           Tutti gli stili (~1200 righe)
+│
+├── js/
+│   ├── config.js           Costanti + credenziali Supabase
+│   ├── utils.js            Helpers (escape, toast, date, slack mrkdwn)
+│   ├── db.js               Client Supabase + CRUD (3 tabelle)
+│   ├── slack.js            Template messaggi + invio retry
+│   ├── ui.js               Modali + chart canvas
+│   ├── history.js          Pagina Generatore CSV + cronologia
+│   ├── realtime.js         Sync live log via Supabase Realtime
+│   ├── presence.js         Utenti online via Supabase Presence
+│   └── app.js              Bootstrap + pagine Invio/Log
+│
+├── assets/
+│   ├── icons/
+│   │   └── favicon.svg     Favicon SVG
+│   ├── images/             (vuoto - per futuri asset)
+│   └── fonts/              (vuoto - per font custom)
+│
+└── data/
+    └── schema.sql          Schema PostgreSQL Supabase
+```
+
+---
+
+## 🗄️ Database Schema
+
+### Tabelle create da `schema.sql`:
+
+| Tabella | Scopo | Righe |
+|---|---|---|
+| `comparisons` | Storico confronti GCRS↔SCC | max 100 |
+| `slack_webhooks` | Config webhook DSP | illimitato |
+| `send_log` | Log invii Slack con esiti | max 500 |
+
+### Realtime abilitato per:
+- ✅ `send_log` (sync log invii)
+- ✅ `slack_webhooks` (sync config DSP)
+- ✅ `comparisons` (sync cronologia)
+
+---
+
+## 🎯 Workflow Operativo
+
+### Pagina 1 — 📊 Generatore CSV
+1. Carica file **GCRS** (`Query_Item`, `Address_Line_1`, `City`)
+2. Carica file **SCC** (`Tracking ID`, `DSP Name`, `Last Scan By`, ...)
+3. Confronto automatico → tabella risultati
+4. Export Excel/CSV
+5. Salvataggio automatico in cronologia Supabase
+
+### Pagina 2 — 📤 Invio Missing
+1. Carica **Missing.csv** + **SearchResults.csv**
+2. Esclusione automatica record con `Last Updated = oggi`
+3. Raggruppamento per DSP
+4. Anteprima Slack per ogni DSP (formato dettagliato/compatto)
+5. Invio singolo o **bulk** con retry automatico
+
+### Pagina 3 — 📋 Log
+1. Cronologia invii con esito reale (HTTP status)
+2. Chart timeline ultimi 7 giorni
+3. Filtri per status, DSP, data
+4. Export Excel/CSV
+5. **Sync live** tra browser
+
+---
+
+## 🔐 Security & RLS
+
+### Policy attuali (`anon full access`):
+Adatte per uso **interno team** single-tenant. L'anon key è pubblica per design, ma le policy RLS limitano cosa può fare.
+
+### Per produzione multi-utente:
+1. Abilita **Supabase Auth** (email/password)
+2. Aggiungi colonna `user_id uuid references auth.users` alle tabelle
+3. Sostituisci policy con:
 ```sql
-ALTER TABLE comparisons ENABLE ROW LEVEL SECURITY;
-ALTER TABLE slack_webhooks ENABLE ROW LEVEL SECURITY;
-ALTER TABLE send_log ENABLE ROW LEVEL SECURITY;
-ALTER TABLE excluded_drivers ENABLE ROW LEVEL SECURITY;
+create policy "users see own data"
+  on send_log for select
+  using (auth.uid() = user_id);
 ```
 
-## 4. Deploy
+---
 
-```text
-GitHub Pages
-Netlify
-Vercel
-Apache / Nginx / IIS
-```
+## 🔁 Retry Policy
 
-# 📄 Formato file CSV attesi
+| Status | Comportamento |
+|---|---|
+| **HTTP 2xx** | ✅ Successo, log entry creato |
+| **HTTP 408, 429, 5xx** | 🔁 Retry con exponential backoff (1s → 2s → 4s) |
+| **HTTP 4xx (non 408/429)** | ❌ Fail immediato, no retry |
+| **Network error** | 🔁 Retry come 5xx |
 
-## File GCRS
+Max tentativi: **3**. Onora header `Retry-After` se presente.
 
-| Colonna | Descrizione |
-|----------|-------------|
-| Query_Item | Tracking ID |
-| Address_Line_1 | Indirizzo |
-| City | Città |
+---
 
-## File SCC
+## 🧪 Test Multi-Browser
 
-| Colonna | Descrizione |
-|----------|-------------|
-| Tracking ID | ID tracciamento |
-| DSP Name | Nome DSP |
-| Route Code | Codice rotta |
+1. Apri l'app in **2 browser** diversi (Chrome + Firefox)
+2. Inserisci nomi diversi (es. "Mario" e "Luigi")
+3. Verifica:
+   - ✅ Avatar entrambi visibili in topbar
+   - ✅ Pallino verde "Live attivo" in pagina Log
+   - ✅ Invio in Browser A → appare in Browser B con highlight
+   - ✅ Toast `👋 Luigi è online`
 
-# 🔧 Configurazione Webhook Slack
+---
 
-## Incoming Webhook
+## ⚠️ Troubleshooting
 
-```json
-{
-  "text": "Messaggio formattato mrkdwn",
-  "mrkdwn": true
-}
-```
+| Problema | Soluzione |
+|---|---|
+| Pallino arancione "Connessione..." | Verifica `ALTER PUBLICATION supabase_realtime ADD TABLE send_log` |
+| Errore CORS WebSocket | Controlla `SUPABASE_URL` (no trailing slash) |
+| Webhook Slack 403 | Webhook revocato → ricrealo su [api.slack.com](https://api.slack.com/apps) |
+| Avatar non appare | Apri DevTools → controlla console per errori channel |
+| Dati non salvano | Verifica policy RLS attive in Supabase Dashboard |
 
-## Workflow Builder
+---
 
-```json
-{
-  "messaggio": "Testo del messaggio",
-  "dsp": "Nome DSP",
-  "numero_pacchi": 15
-}
-```
+## 📊 Versioning
 
-# 🛡️ Sicurezza
+| Versione | Cambiamenti |
+|---|---|
+| v1.0 | Single file HTML + IndexedDB |
+| v2.0 | Hybrid Slack template + retry + log + chart |
+| v3.0 | Refactoring modulare + Supabase persistence |
+| v3.1 | Realtime sync log invii |
+| **v3.2** | 👥 Presence + Netlify ready (current) |
 
-| Aspetto | Implementazione |
-|----------|----------------|
-| Credenziali | Anon Key Supabase |
-| Sanitizzazione | escapeHtml() |
-| CORS | Gestito da Supabase |
-| Retry | Backoff esponenziale |
+---
 
-# 📝 Changelog
+## 👤 Author
 
-## v4.0
-- Fix buildSlackText
-- Fix escapeHtml
-- Migrazione Supabase
-- Copy Tracking ID
-- Badge autore
+**effracas** — Internal tool for Amazon DSP missing management
 
-# 🐛 Troubleshooting
+---
 
-### escapeHtml is not defined
-Verificare che `utils.js` sia caricato.
+## 📝 License
 
-### Upload zone non funziona
-Controllare eventuali SyntaxError in `history.js`.
+Internal use only — Not for redistribution.
 
-### Realtime non si connette
-Verificare:
+---
 
-```sql
-ALTER PUBLICATION supabase_realtime ADD TABLE send_log;
-```
+## 🙏 Credits
 
-# 📄 Licenza
-
-Uso interno — © effracas
+- [Supabase](https://supabase.com) — Backend infrastructure
+- [PapaParse](https://www.papaparse.com/) — CSV parsing
+- [SheetJS](https://sheetjs.com/) — Excel export
+- [Netlify](https://netlify.com) — Hosting
