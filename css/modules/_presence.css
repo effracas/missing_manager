@@ -1,0 +1,40 @@
+/* ============================================================
+   PRESENCE AVATARS
+   ============================================================ */
+.presence-container { display: flex; align-items: center; }
+.presence-empty { display: flex; align-items: center; gap: var(--sp-xs); font-size: 12px; color: var(--c-text-3); }
+.presence-dot { width: 8px; height: 8px; border-radius: 50%; }
+.presence-dot.offline { background: var(--c-text-3); }
+.presence-list { display: flex; align-items: center; }
+
+.presence-avatar {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: white;
+  border: 2px solid var(--c-surface);
+  margin-left: -8px; position: relative; cursor: default;
+  transition: transform var(--t-fast);
+}
+
+.presence-avatar:first-child { margin-left: 0; }
+.presence-avatar:hover { transform: scale(1.15); z-index: 10; }
+.presence-avatar.is-me { border-color: var(--c-primary-light); }
+.presence-avatar.overflow { background: var(--c-text-3); font-size: 10px; }
+
+.presence-avatar[data-tooltip]:hover::after {
+  content: attr(data-tooltip);
+  position: absolute; bottom: -28px; left: 50%; transform: translateX(-50%);
+  background: var(--c-text); color: white;
+  padding: 4px 8px; border-radius: var(--r-sm);
+  font-size: 11px; white-space: nowrap; z-index: 100;
+}
+
+.presence-status-dot {
+  position: absolute; bottom: 0; right: 0;
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--c-success); border: 2px solid var(--c-surface);
+}
+
+.presence-info { display: flex; align-items: center; gap: var(--sp-sm); margin-left: var(--sp-sm); }
+.presence-count { font-size: 12px; color: var(--c-text-3); font-weight: 500; }
+.presence-site-badge { display: inline-block; padding: 2px 8px; background: var(--c-text); color: white; border-radius: var(--r-sm); font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }

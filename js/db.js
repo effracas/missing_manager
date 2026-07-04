@@ -1,13 +1,38 @@
 /* ============================================================
-   DB - Supabase client + CRUD per tutte le tabelle
+   DB - Supabase client + CRUD Multi-Sede
+   v3.4 — Tutte le query filtrate per ds_site + gestione sedi
 ============================================================ */
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-/* ---------- COMPARISONS ---------- */
+function getCurrentSite() {
+  try {
+    var stored = localStorage.getItem(DS_STORAGE_KEY);
+    if (stored) {
+      var parsed = JSON.parse(stored);
+      if (parsed && parsed.site) return parsed.site;
+    }
+  } catch (e) {}
+  return 'DEFAULT';
+}
+
+function getCurrentIdentity() {
+  try {
+    var stored = localStorage.getItem(DS_STORAGE_KEY);
+    if (stored) return JSON.parse(stored);
+  } catch (e) {}
+  return null;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   COMPARISONS
+═══════════════════════════════════════════════════════════ */
 
 async function dbAdd(entry) {
-  const payload = {
+  var site = getCurrentSite();
+  var userName = getCurrentUserName();
+  var payload = {
+    ds_site: site,
     date: entry.date || new Date().toISOString(),
     file1_name: entry.file1Name,
     file2_name: entry.file2Name,
@@ -15,76 +40,66 @@ async function dbAdd(entry) {
     file2_count: entry.file2Count || 0,
     match_count: entry.matchCount || 0,
     results: entry.results || [],
-    created_by: entry.createdBy || null
+    created_by: userName
   };
-  const { data, error } = await supabaseClient
-    .from('comparisons')
-    .insert(payload)
-    .select()
-    .single();
-  if (error) throw error;
-  return data.id;
+  var resp = await supabaseClient.from('comparisons').insert(payload).select().single();
+  if (resp.error) throw resp.error;
+  return resp.data.id;
 }
 
 async function dbGetAll() {
-  const { data, error } = await supabaseClient
-    .from('comparisons')
-    .select('*')
-    .order('date', { ascending: false })
-    .limit(MAX_HISTORY);
-  if (error) throw error;
-  return (data || []).map(function(row) {
+  var site = getCurrentSite();
+  var resp = await supabaseClient
+    .from('comparisons').select('*').eq('ds_site', site)
+    .order('date', { ascending: false }).limit(MAX_HISTORY);
+  if (resp.error) throw resp.error;
+  return (resp.data || []).map(function(row) {
     return {
-      id: row.id,
-      date: row.date,
-      file1Name: row.file1_name,
-      file2Name: row.file2_name,
-      file1Count: row.file1_count,
-      file2Count: row.file2_count,
-      matchCount: row.match_count,
-      results: row.results || [],
+      id: row.id, date: row.date,
+      file1Name: row.file1_name, file2Name: row.file2_name,
+      file1Count: row.file1_count, file2Count: row.file2_count,
+      matchCount: row.match_count, results: row.results || [],
       createdBy: row.created_by || null
     };
   });
 }
 
 async function dbGet(id) {
-  const { data, error } = await supabaseClient
-    .from('comparisons')
-    .select('*')
-    .eq('id', id)
-    .single();
-  if (error) throw error;
+  var site = getCurrentSite();
+  var resp = await supabaseClient
+    .from('comparisons').select('*').eq('id', id).eq('ds_site', site).single();
+  if (resp.error) throw resp.error;
   return {
-    id: data.id,
-    date: data.date,
-    file1Name: data.file1_name,
-    file2Name: data.file2_name,
-    file1Count: data.file1_count,
-    file2Count: data.file2_count,
-    matchCount: data.match_count,
-    results: data.results || [],
-    createdBy: data.created_by || null
+    id: resp.data.id, date: resp.data.date,
+    file1Name: resp.data.file1_name, file2Name: resp.data.file2_name,
+    file1Count: resp.data.file1_count, file2Count: resp.data.file2_count,
+    matchCount: resp.data.match_count, results: resp.data.results || [],
+    createdBy: resp.data.created_by || null
   };
 }
 
 async function dbDelete(id) {
-  const { error } = await supabaseClient.from('comparisons').delete().eq('id', id);
-  if (error) throw error;
+  var site = getCurrentSite();
+  var resp = await supabaseClient.from('comparisons').delete().eq('id', id).eq('ds_site', site);
+  if (resp.error) throw resp.error;
 }
 
 async function dbClear() {
-  const { error } = await supabaseClient.from('comparisons').delete().neq('id', 0);
-  if (error) throw error;
+  var site = getCurrentSite();
+  var resp = await supabaseClient.from('comparisons').delete().eq('ds_site', site);
+  if (resp.error) throw resp.error;
 }
 
-/* ---------- WEBHOOKS ---------- */
+/* ═══════════════════════════════════════════════════════════
+   WEBHOOKS
+═══════════════════════════════════════════════════════════ */
 
 async function webhookGetAll() {
-  const { data, error } = await supabaseClient.from('slack_webhooks').select('*');
-  if (error) throw error;
-  const map = {};
-  (data || []).forEach(function(r) {
+  var site = getCurrentSite();
+  var resp = await supabaseClient.from('slack_webhooks').select('*').eq('ds_site', site);
+  if (resp.error) throw resp.error;
+  var map = {};
+  (resp.data || []).forEach(function(r) {
     map[r.dsp] = {
       url: r.url,
       displayName: r.display_name || r.dsp,
@@ -95,33 +110,37 @@ async function webhookGetAll() {
 }
 
 async function webhookSet(dspKey, url, displayName, webhookType) {
-  const payload = {
-    dsp: dspKey,
-    url: url,
+  var site = getCurrentSite();
+  var payload = {
+    ds_site: site, dsp: dspKey, url: url,
     display_name: displayName || dspKey,
     webhook_type: webhookType || detectWebhookType(url) || 'incoming',
     updated_at: new Date().toISOString()
   };
-  const { error } = await supabaseClient
-    .from('slack_webhooks')
-    .upsert(payload, { onConflict: 'dsp' });
-  if (error) throw error;
+  var resp = await supabaseClient.from('slack_webhooks').upsert(payload, { onConflict: 'ds_site,dsp' });
+  if (resp.error) throw resp.error;
 }
 
 async function webhookDelete(dspKey) {
-  const { error } = await supabaseClient.from('slack_webhooks').delete().eq('dsp', dspKey);
-  if (error) throw error;
+  var site = getCurrentSite();
+  var resp = await supabaseClient.from('slack_webhooks').delete().eq('ds_site', site).eq('dsp', dspKey);
+  if (resp.error) throw resp.error;
 }
 
 async function webhookClear() {
-  const { error } = await supabaseClient.from('slack_webhooks').delete().neq('dsp', '');
-  if (error) throw error;
+  var site = getCurrentSite();
+  var resp = await supabaseClient.from('slack_webhooks').delete().eq('ds_site', site);
+  if (resp.error) throw resp.error;
 }
 
-/* ---------- SEND LOG ---------- */
+/* ═══════════════════════════════════════════════════════════
+   SEND LOG
+═══════════════════════════════════════════════════════════ */
 
 async function logAdd(entry) {
-  const payload = {
+  var site = getCurrentSite();
+  var payload = {
+    ds_site: site,
     timestamp: entry.timestamp || new Date().toISOString(),
     dsp: entry.dsp,
     webhook_type: entry.webhookType || 'incoming',
@@ -136,66 +155,55 @@ async function logAdd(entry) {
     message_preview: entry.messagePreview || '',
     created_by: entry.createdBy || null
   };
-  const { data, error } = await supabaseClient
-    .from('send_log')
-    .insert(payload)
-    .select()
-    .single();
-  if (error) throw error;
-  return data.id;
+  var resp = await supabaseClient.from('send_log').insert(payload).select().single();
+  if (resp.error) throw resp.error;
+  return resp.data.id;
 }
 
 async function logGetAll() {
-  const { data, error } = await supabaseClient
-    .from('send_log')
-    .select('*')
-    .order('timestamp', { ascending: false })
-    .limit(MAX_SEND_LOG);
-  if (error) throw error;
-  return (data || []).map(function(row) {
+  var site = getCurrentSite();
+  var resp = await supabaseClient
+    .from('send_log').select('*').eq('ds_site', site)
+    .order('timestamp', { ascending: false }).limit(MAX_SEND_LOG);
+  if (resp.error) throw resp.error;
+  return (resp.data || []).map(function(row) {
     return {
-      id: row.id,
-      timestamp: row.timestamp,
-      dsp: row.dsp,
-      webhookType: row.webhook_type,
-      status: row.status,
-      httpStatus: row.http_status,
-      error: row.error,
-      rowCount: row.row_count,
-      formatMode: row.format_mode,
-      mode: row.mode,
-      attempts: row.attempts,
-      charCount: row.char_count,
-      messagePreview: row.message_preview || '',
+      id: row.id, timestamp: row.timestamp, dsp: row.dsp,
+      webhookType: row.webhook_type, status: row.status,
+      httpStatus: row.http_status, error: row.error,
+      rowCount: row.row_count, formatMode: row.format_mode,
+      mode: row.mode, attempts: row.attempts,
+      charCount: row.char_count, messagePreview: row.message_preview || '',
       createdBy: row.created_by || null
     };
   });
 }
 
 async function logDelete(id) {
-  const { error } = await supabaseClient.from('send_log').delete().eq('id', id);
-  if (error) throw error;
+  var site = getCurrentSite();
+  var resp = await supabaseClient.from('send_log').delete().eq('id', id).eq('ds_site', site);
+  if (resp.error) throw resp.error;
 }
 
 async function logClear() {
-  const { error } = await supabaseClient.from('send_log').delete().neq('id', 0);
-  if (error) throw error;
+  var site = getCurrentSite();
+  var resp = await supabaseClient.from('send_log').delete().eq('ds_site', site);
+  if (resp.error) throw resp.error;
 }
 
 async function logTrim() {
-  const { data, error } = await supabaseClient
-    .from('send_log')
-    .select('id')
+  var site = getCurrentSite();
+  var resp = await supabaseClient
+    .from('send_log').select('id').eq('ds_site', site)
     .order('timestamp', { ascending: false })
     .range(MAX_SEND_LOG, MAX_SEND_LOG + 1000);
-  if (error || !data || data.length === 0) return;
-  const idsToDelete = data.map(function(r) { return r.id; });
+  if (resp.error || !resp.data || resp.data.length === 0) return;
+  var idsToDelete = resp.data.map(function(r) { return r.id; });
   await supabaseClient.from('send_log').delete().in('id', idsToDelete);
 }
 
 async function recordSendAttempt(params) {
   var userName = getCurrentUserName();
-
   var entry = {
     timestamp: new Date().toISOString(),
     dsp: params.dsp,
@@ -222,68 +230,95 @@ async function recordSendAttempt(params) {
   }
 }
 
-/* ---------- EXCLUDED DRIVERS ---------- */
+/* ═══════════════════════════════════════════════════════════
+   DS_USERS
+═══════════════════════════════════════════════════════════ */
 
-async function excludedDriverGetAll() {
-  const { data, error } = await supabaseClient
-    .from('excluded_drivers')
-    .select('*')
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return (data || []).map(function(row) {
-    return {
-      id: row.id,
-      driverId: row.driver_id,
-      reason: row.reason || '',
-      createdAt: row.created_at
-    };
-  });
-}
-
-async function excludedDriverAdd(driverId, reason) {
-  const payload = {
-    driver_id: driverId.trim(),
-    reason: reason || '',
-    created_at: new Date().toISOString()
+async function dsUserUpsert(identity) {
+  var payload = {
+    id: identity.id,
+    name: identity.name,
+    ds_site: identity.site,
+    color: identity.color,
+    initials: identity.initials,
+    last_seen_at: new Date().toISOString()
   };
-  const { data, error } = await supabaseClient
-    .from('excluded_drivers')
-    .upsert(payload, { onConflict: 'driver_id' })
-    .select()
-    .single();
-  if (error) throw error;
-  return data.id;
+  var resp = await supabaseClient.from('ds_users').upsert(payload, { onConflict: 'id' });
+  if (resp.error) console.warn('Errore upsert utente:', resp.error);
 }
 
-async function excludedDriverDelete(id) {
-  const { error } = await supabaseClient
-    .from('excluded_drivers')
-    .delete()
-    .eq('id', id);
-  if (error) throw error;
+async function dsUserGetBySite(site) {
+  var resp = await supabaseClient
+    .from('ds_users').select('*').eq('ds_site', site)
+    .order('last_seen_at', { ascending: false });
+  if (resp.error) return [];
+  return resp.data || [];
 }
 
-async function excludedDriverClear() {
-  const { error } = await supabaseClient
-    .from('excluded_drivers')
-    .delete()
-    .neq('id', 0);
-  if (error) throw error;
+/* ═══════════════════════════════════════════════════════════
+   🆕 DS_SITES — Gestione dinamica sedi
+═══════════════════════════════════════════════════════════ */
+
+async function sitesGetAll(includeInactive) {
+  var query = supabaseClient
+    .from('ds_sites').select('*')
+    .order('sort_order', { ascending: true });
+  if (!includeInactive) query = query.eq('active', true);
+  var resp = await query;
+  if (resp.error) throw resp.error;
+  return resp.data || [];
 }
 
-async function refreshExcludedDrivers() {
-  try {
-    const list = await excludedDriverGetAll();
-    window.excludedDriverIds = list.map(function(d) { return d.driverId.toLowerCase(); });
-    return list;
-  } catch (e) {
-    console.warn('Errore caricamento driver esclusi:', e);
-    window.excludedDriverIds = [];
-    return [];
+async function siteAdd(code, label, country) {
+  var userName = getCurrentUserName();
+  var payload = {
+    code: String(code).trim().toUpperCase(),
+    label: (label || code).trim(),
+    country: (country || 'IT').trim().toUpperCase(),
+    active: true,
+    sort_order: 999,
+    created_by: userName
+  };
+  var resp = await supabaseClient.from('ds_sites').insert(payload).select().single();
+  if (resp.error) throw resp.error;
+  return resp.data;
+}
+
+async function siteUpdate(code, updates) {
+  var resp = await supabaseClient
+    .from('ds_sites').update(updates).eq('code', code).select().single();
+  if (resp.error) throw resp.error;
+  return resp.data;
+}
+
+async function siteDelete(code) {
+  var checks = await Promise.all([
+    supabaseClient.from('comparisons').select('id', { count: 'exact', head: true }).eq('ds_site', code),
+    supabaseClient.from('send_log').select('id', { count: 'exact', head: true }).eq('ds_site', code),
+    supabaseClient.from('slack_webhooks').select('dsp', { count: 'exact', head: true }).eq('ds_site', code)
+  ]);
+  var hasData = checks.some(function(r) { return (r.count || 0) > 0; });
+  if (hasData) {
+    var counts = {
+      comparisons: checks[0].count || 0,
+      logs: checks[1].count || 0,
+      webhooks: checks[2].count || 0
+    };
+    throw new Error('Sede "' + code + '" contiene dati: ' +
+      counts.comparisons + ' confronti, ' +
+      counts.logs + ' log, ' +
+      counts.webhooks + ' webhook. Disattivala invece di eliminarla.');
   }
+  var resp = await supabaseClient.from('ds_sites').delete().eq('code', code);
+  if (resp.error) throw resp.error;
 }
 
-function isDriverExcluded(driverId) {
-  if (!driverId) return false;
-  return window.excludedDriverIds.includes(driverId.trim().toLowerCase());
+/* ═══════════════════════════════════════════════════════════
+   CROSS-SITE DASHBOARD
+═══════════════════════════════════════════════════════════ */
+
+async function crossSiteDashboard() {
+  var resp = await supabaseClient.from('cross_site_dashboard').select('*');
+  if (resp.error) throw resp.error;
+  return resp.data || [];
 }

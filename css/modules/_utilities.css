@@ -1,0 +1,30 @@
+/* ============================================================
+   UTILITIES — TID copy, misc
+   ============================================================ */
+
+/* Copy Tracking ID */
+.tid-cell {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 12px;
+  color: #1e40af;
+  transition: background 0.2s, color 0.2s, transform 0.1s;
+  border-radius: var(--r-sm);
+  padding: 2px 6px !important;
+}
+
+.tid-cell:hover { background: #dbeafe; color: #1d4ed8; transform: scale(1.02); }
+.tid-cell:active { transform: scale(0.97); }
+
+.tid-cell.tid-copied {
+  background: #d1fae5 !important;
+  color: #065f46 !important;
+  animation: tidPulse 0.4s ease;
+}
+
+@keyframes tidPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}

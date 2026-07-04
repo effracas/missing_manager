@@ -1,5 +1,6 @@
 /* ============================================================
    UI - Modali, chart canvas, config list
+   v3.4 — Multi-Sede + Cross-Site Dashboard
 ============================================================ */
 
 var modalContext = {
@@ -22,12 +23,17 @@ var modalSendBtn = document.getElementById('modalSendBtn');
 var configModal = document.getElementById('configModal');
 var configList = document.getElementById('configList');
 
+/* ============================================================
+   SLACK PREVIEW MODAL
+============================================================ */
+
 function openSlackPreview(dsp, webhookUrl, webhookType, isBulk, pendingDsps) {
   isBulk = isBulk || false;
   pendingDsps = pendingDsps || [];
   var rows = window.invGroupedByDsp[dsp] || [];
   var result = buildSlackText(dsp, rows);
   var effectiveType = webhookType || detectWebhookType(webhookUrl) || 'incoming';
+  var currentSite = getCurrentSite();
 
   modalContext = {
     mode: isBulk ? 'bulk' : 'single',
@@ -41,8 +47,8 @@ function openSlackPreview(dsp, webhookUrl, webhookType, isBulk, pendingDsps) {
   };
 
   modalTitle.textContent = isBulk
-    ? '📤 Anteprima Bulk — ' + dsp + ' (' + pendingDsps.length + ' rimanenti)'
-    : '📤 Anteprima Messaggio Slack — ' + dsp;
+    ? '📤 Bulk [' + currentSite + '] — ' + dsp + ' (' + pendingDsps.length + ' rimanenti)'
+    : '📤 Anteprima [' + currentSite + '] — ' + dsp;
 
   slackEditArea.value = result.text;
   slackEditArea.classList.remove('show');
@@ -64,16 +70,17 @@ function openSlackPreview(dsp, webhookUrl, webhookType, isBulk, pendingDsps) {
     modalSendBtn.disabled = false;
   }
 
+  modalSendBtn.textContent = '✅ Conferma Invio';
   modal.classList.add('show');
 }
 
 function updateFormatBadge(mode) {
   var label;
   switch (mode) {
-    case 'detailed': label = '<strong class="ok">Dettagliato (\u2264' + HYBRID_THRESHOLD + ')</strong>'; break;
+    case 'detailed': label = '<strong class="ok">Dettagliato (≤' + HYBRID_THRESHOLD + ')</strong>'; break;
     case 'compact':  label = '<strong class="warn">Compatto (>' + HYBRID_THRESHOLD + ')</strong>'; break;
     case 'empty':    label = '<strong>Conferma giornaliera</strong>'; break;
-    default:         label = '<strong>\u2014</strong>';
+    default:         label = '<strong>—</strong>';
   }
   formatModeEl.innerHTML = '📝 ' + label;
 }
@@ -82,7 +89,7 @@ function updateWebhookTypeBadge(type) {
   var label;
   if (type === 'workflow') label = '<strong class="type-workflow">🟣 Workflow Builder</strong>';
   else if (type === 'incoming') label = '<strong class="type-incoming">🔵 Incoming Webhook</strong>';
-  else label = '<strong>\u2014</strong>';
+  else label = '<strong>—</strong>';
   webhookTypeBadgeEl.innerHTML = '🔌 ' + label;
 }
 
@@ -91,19 +98,22 @@ function refreshPreview(text) {
   modalContext.currentText = text;
   charCountEl.textContent = text.length.toLocaleString('it-IT');
   rowCountEl.textContent = modalContext.rowCount;
-
   var limit = getEffectiveCharLimit(modalContext.webhookType);
   if (text.length > limit) {
-    charLimitEl.innerHTML = '⚠️ <strong class="warn">Supera limite ' + (modalContext.webhookType === 'workflow' ? 'Workflow' : 'Slack') + ' (' + limit.toLocaleString('it-IT') + ')</strong>';
+    charLimitEl.innerHTML = '⚠️ <strong class="warn">Supera limite (' + limit.toLocaleString('it-IT') + ')</strong>';
   } else {
     charLimitEl.innerHTML = '✅ Limite: ' + limit.toLocaleString('it-IT');
   }
 }
 
+/* ============================================================
+   MODAL: Close + Bulk flow
+============================================================ */
+
 function closeModal() {
   modal.classList.remove('show');
   if (modalContext.mode === 'bulk' && modalContext.pendingDsps.length > 0) {
-    if (confirm('Vuoi interrompere l\'invio bulk? Restano ' + modalContext.pendingDsps.length + ' DSP da elaborare.')) {
+    if (confirm('Vuoi interrompere l\'invio bulk? Restano ' + modalContext.pendingDsps.length + ' DSP.')) {
       modalContext.pendingDsps = [];
       showToast('⏹️ Invio bulk interrotto');
     } else {
@@ -128,6 +138,10 @@ function processNextBulk() {
   openSlackPreview(nextDsp, url, type, true, modalContext.pendingDsps);
 }
 
+/* ============================================================
+   CONFIG MODAL: Close + Render List
+============================================================ */
+
 async function closeConfigModal() {
   configModal.classList.remove('show');
   window.invWebhooks = await webhookGetAll();
@@ -137,12 +151,17 @@ async function closeConfigModal() {
 
 function renderConfigList() {
   configList.innerHTML = '';
+  var currentSite = getCurrentSite();
+
+  var configSiteCode = document.getElementById('configSiteCode');
+  if (configSiteCode) configSiteCode.textContent = currentSite;
+
   var keys = Object.keys(window.invWebhooks).sort(function(a, b) {
     return window.invWebhooks[a].displayName.localeCompare(window.invWebhooks[b].displayName);
   });
 
   if (keys.length === 0) {
-    configList.innerHTML = '<div class="config-empty">Nessun DSP configurato. Aggiungine uno sopra.</div>';
+    configList.innerHTML = '<div class="config-empty">Nessun DSP configurato per <strong>' + escapeHtml(currentSite) + '</strong>. Aggiungine uno sopra.</div>';
     return;
   }
 
@@ -199,9 +218,7 @@ async function handleConfigAction(e) {
     }
 
     var newKey = sanitizeKey(newName);
-    if (newKey !== key) {
-      await webhookDelete(key);
-    }
+    if (newKey !== key) await webhookDelete(key);
     await webhookSet(newKey, newUrl, newName, newType);
     window.invWebhooks = await webhookGetAll();
     renderConfigList();
@@ -209,7 +226,7 @@ async function handleConfigAction(e) {
   }
   else if (action === 'delete') {
     var cfg = window.invWebhooks[key];
-    if (!confirm('Eliminare la configurazione di "' + cfg.displayName + '"?')) return;
+    if (!confirm('Eliminare "' + cfg.displayName + '"?')) return;
     await webhookDelete(key);
     window.invWebhooks = await webhookGetAll();
     renderConfigList();
@@ -217,7 +234,9 @@ async function handleConfigAction(e) {
   }
 }
 
-/* ---------- TIMELINE CHART ---------- */
+/* ============================================================
+   TIMELINE CHART — Canvas 2D
+============================================================ */
 
 function drawTimelineChart() {
   var canvas = document.getElementById('logChart');
@@ -240,11 +259,7 @@ function drawTimelineChart() {
   for (var i = 6; i >= 0; i--) {
     var d = new Date(today);
     d.setDate(today.getDate() - i);
-    days.push({
-      date: d,
-      label: d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }),
-      success: 0, error: 0, total: 0
-    });
+    days.push({ date: d, label: d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }), success: 0, error: 0, total: 0 });
   }
 
   var startTimestamp = days[0].date.getTime();
@@ -266,7 +281,6 @@ function drawTimelineChart() {
   var maxCount = Math.max(1, Math.max.apply(null, days.map(function(d) { return Math.max(d.success, d.error); })));
   var yScale = chartH / (maxCount * 1.2);
 
-  // Grid
   ctx.strokeStyle = '#e5e7eb';
   ctx.fillStyle = '#6b7280';
   ctx.font = '11px Arial';
@@ -327,7 +341,6 @@ function drawTimelineChart() {
     }
   });
 
-  // Error rate line
   ctx.strokeStyle = '#f59e0b';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
@@ -351,7 +364,6 @@ function drawTimelineChart() {
     ctx.beginPath();
     ctx.arc(cx, cy, 4, 0, Math.PI * 2);
     ctx.fill();
-
     if (errorRate > 0) {
       ctx.fillStyle = '#b45309';
       ctx.font = 'bold 10px Arial';
@@ -369,60 +381,148 @@ function drawTimelineChart() {
   ctx.fillText('Tasso errore', W - padding.right + 50, padding.top - 10);
 }
 
-/* ---------- EXCLUDED DRIVERS UI ---------- */
+/* ============================================================
+   🆕 v3.4 - CROSS-SITE DASHBOARD
+============================================================ */
 
-async function renderExcludedDriverList() {
-  var container = document.getElementById('excludedDriverList');
+async function renderCrossSiteDashboard() {
+  var container = document.getElementById('crossSiteDashboard');
+  if (!container) return;
+  container.innerHTML = '<div class="cross-site-loading">⏳ Caricamento...</div>';
+
+  try {
+    var data = await crossSiteDashboard();
+    if (!data || data.length === 0) {
+      container.innerHTML = '<div class="config-empty">Nessuna sede configurata.</div>';
+      return;
+    }
+
+    var totals = data.reduce(function(acc, r) {
+      acc.comparisons += r.total_comparisons || 0;
+      acc.sends += r.total_sends || 0;
+      acc.errors += r.total_errors || 0;
+      acc.users += r.total_users || 0;
+      acc.missing += r.total_missing || 0;
+      return acc;
+    }, { comparisons: 0, sends: 0, errors: 0, users: 0, missing: 0 });
+
+    var totalsHtml = ''
+      + '<div class="cross-site-totals">'
+      +   '<div class="cs-total-card"><span class="cs-total-value">' + data.length + '</span><span class="cs-total-label">Sedi</span></div>'
+      +   '<div class="cs-total-card"><span class="cs-total-value">' + totals.comparisons + '</span><span class="cs-total-label">Confronti</span></div>'
+      +   '<div class="cs-total-card"><span class="cs-total-value">' + totals.missing + '</span><span class="cs-total-label">Missing totali</span></div>'
+      +   '<div class="cs-total-card"><span class="cs-total-value">' + totals.sends + '</span><span class="cs-total-label">Invii Slack</span></div>'
+      +   '<div class="cs-total-card ' + (totals.errors > 0 ? 'has-errors' : '') + '"><span class="cs-total-value">' + totals.errors + '</span><span class="cs-total-label">Errori</span></div>'
+      +   '<div class="cs-total-card"><span class="cs-total-value">' + totals.users + '</span><span class="cs-total-label">Utenti</span></div>'
+      + '</div>';
+
+    var currentSite = getCurrentSite();
+    var rowsHtml = data.map(function(r) {
+      var isCurrent = r.ds_site === currentSite;
+      var errorRate = r.total_sends > 0 ? Math.round((r.total_errors / r.total_sends) * 100) : 0;
+      var errClass = errorRate >= 10 ? 'cs-error-high' : errorRate >= 5 ? 'cs-error-med' : '';
+      var lastSend = r.last_send ? new Date(r.last_send).toLocaleString('it-IT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '—';
+      return ''
+        + '<tr class="' + (isCurrent ? 'cs-current-row' : '') + '">'
+        +   '<td><strong>' + escapeHtml(r.ds_site) + '</strong>' + (isCurrent ? ' <span class="cs-you-badge">tu</span>' : '') + '</td>'
+        +   '<td>' + escapeHtml(r.country || '—') + '</td>'
+        +   '<td>' + (r.total_comparisons || 0) + '</td>'
+        +   '<td>' + (r.total_missing || 0) + '</td>'
+        +   '<td>' + (r.total_sends || 0) + '</td>'
+        +   '<td class="' + errClass + '">' + (r.total_errors || 0) + (errorRate > 0 ? ' (' + errorRate + '%)' : '') + '</td>'
+        +   '<td>' + (r.total_webhooks || 0) + '</td>'
+        +   '<td>' + (r.active_users_7d || 0) + '/' + (r.total_users || 0) + '</td>'
+        +   '<td class="cs-last-send">' + lastSend + '</td>'
+        + '</tr>';
+    }).join('');
+
+    container.innerHTML = ''
+      + totalsHtml
+      + '<div class="cross-site-table-wrap">'
+      +   '<table class="cross-site-table">'
+      +     '<thead><tr>'
+      +       '<th>Sede</th><th>Paese</th><th>Confronti</th><th>Missing</th>'
+      +       '<th>Invii</th><th>Errori</th><th>Webhook</th><th>Utenti (7g/tot)</th><th>Ultimo invio</th>'
+      +     '</tr></thead>'
+      +     '<tbody>' + rowsHtml + '</tbody>'
+      +   '</table>'
+      + '</div>';
+  } catch (e) {
+    container.innerHTML = '<div class="config-empty" style="color:#dc2626;">⚠️ Errore: ' + escapeHtml(e.message) + '</div>';
+  }
+}
+
+/* ============================================================
+   🆕 v3.4 - GESTIONE SEDI
+============================================================ */
+
+async function renderSitesList() {
+  var container = document.getElementById('sitesList');
   if (!container) return;
 
-  var list;
   try {
-    list = await excludedDriverGetAll();
+    var sites = await sitesGetAll(true);
+    if (!sites || sites.length === 0) {
+      container.innerHTML = '<div class="config-empty">Nessuna sede configurata. Aggiungine una sopra.</div>';
+      return;
+    }
+
+    container.innerHTML = sites.map(function(s) {
+      return ''
+        + '<div class="config-row site-row ' + (s.active ? '' : 'site-inactive') + '">'
+        +   '<span class="site-code-display">' + escapeHtml(s.code) + '</span>'
+        +   '<input type="text" class="site-label" data-code="' + escapeHtml(s.code) + '" value="' + escapeHtml(s.label) + '" placeholder="Label">'
+        +   '<select class="site-country" data-code="' + escapeHtml(s.code) + '">'
+        +     ['IT','DE','FR','ES','UK'].map(function(c) {
+                return '<option value="' + c + '"' + (s.country === c ? ' selected' : '') + '>' + c + '</option>';
+              }).join('')
+        +   '</select>'
+        +   '<label class="site-active-toggle">'
+        +     '<input type="checkbox" data-code="' + escapeHtml(s.code) + '"' + (s.active ? ' checked' : '') + '>'
+        +     '<span>Attiva</span>'
+        +   '</label>'
+        +   '<div class="row-actions">'
+        +     '<button class="success" data-site-action="save" data-code="' + escapeHtml(s.code) + '">💾</button>'
+        +     '<button class="danger" data-site-action="delete" data-code="' + escapeHtml(s.code) + '">🗑️</button>'
+        +   '</div>'
+        + '</div>';
+    }).join('');
+
+    container.querySelectorAll('button[data-site-action]').forEach(function(btn) {
+      btn.addEventListener('click', handleSiteAction);
+    });
   } catch (e) {
-    container.innerHTML = '<div class="config-empty">⚠️ Errore caricamento: ' + e.message + '</div>';
-    return;
+    container.innerHTML = '<div class="config-empty" style="color:#dc2626;">⚠️ ' + escapeHtml(e.message) + '</div>';
   }
+}
 
-  if (list.length === 0) {
-    container.innerHTML = '<div class="config-empty">Nessun Driver ID escluso. Aggiungine uno sopra.</div>';
-    return;
+async function handleSiteAction(e) {
+  var action = e.target.dataset.siteAction;
+  var code = e.target.dataset.code;
+
+  if (action === 'save') {
+    var labelInput = document.querySelector('input.site-label[data-code="' + CSS.escape(code) + '"]');
+    var countrySelect = document.querySelector('select.site-country[data-code="' + CSS.escape(code) + '"]');
+    var activeCheck = document.querySelector('input[type="checkbox"][data-code="' + CSS.escape(code) + '"]');
+    try {
+      await siteUpdate(code, {
+        label: labelInput.value.trim() || code,
+        country: countrySelect.value,
+        active: activeCheck.checked
+      });
+      await renderSitesList();
+      showToast('💾 Sede ' + code + ' aggiornata');
+    } catch (err) { showToast('❌ ' + err.message); }
   }
-
-  container.innerHTML = '';
-  list.forEach(function(entry) {
-    var dateStr = new Date(entry.createdAt).toLocaleDateString('it-IT', {
-      day: '2-digit', month: '2-digit', year: 'numeric'
-    });
-    var row = document.createElement('div');
-    row.className = 'config-row';
-    row.innerHTML = ''
-      + '<div style="flex:1; display:flex; align-items:center; gap:12px;">'
-      +   '<code style="background:#fee2e2; color:#991b1b; padding:2px 8px; border-radius:4px; font-weight:600;">'
-      +     escapeHtml(entry.driverId)
-      +   '</code>'
-      +   '<span style="color:#6b7280; font-size:0.85rem;">'
-      +     (entry.reason ? escapeHtml(entry.reason) : '<em>Nessun motivo</em>') + ' · ' + dateStr
-      +   '</span>'
-      + '</div>'
-      + '<div class="row-actions">'
-      +   '<button class="danger" data-excl-action="delete" data-excl-id="' + entry.id + '" data-excl-name="' + escapeHtml(entry.driverId) + '">🗑️</button>'
-      + '</div>';
-    container.appendChild(row);
-  });
-
-  container.querySelectorAll('button[data-excl-action="delete"]').forEach(function(btn) {
-    btn.addEventListener('click', async function() {
-      var id = parseInt(this.dataset.exclId);
-      var name = this.dataset.exclName;
-      if (!confirm('Rimuovere ' + name + ' dalla lista esclusi?\nI pacchi di questo driver torneranno visibili.')) return;
-      try {
-        await excludedDriverDelete(id);
-        await refreshExcludedDrivers();
-        renderExcludedDriverList();
-        showToast('✅ ' + name + ' rimosso dalla lista esclusi');
-      } catch (e) {
-        showToast('❌ Errore: ' + e.message);
-      }
-    });
-  });
+  else if (action === 'delete') {
+    if (!confirm('Eliminare la sede "' + code + '"?\n\nSe contiene dati verrà bloccato — usa "disattiva" invece.')) return;
+    try {
+      await siteDelete(code);
+      await renderSitesList();
+      await renderCrossSiteDashboard();
+      showToast('🗑️ Sede ' + code + ' eliminata');
+    } catch (err) {
+      showToast('⚠️ ' + err.message, 5000);
+    }
+  }
 }

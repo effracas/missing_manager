@@ -1,0 +1,43 @@
+/* ============================================================
+   UPLOAD ZONE
+   ============================================================ */
+.upload-zone {
+  border: 2px dashed var(--c-border);
+  border-radius: var(--r-xl);
+  padding: var(--sp-2xl) var(--sp-lg);
+  text-align: center;
+  background: var(--c-surface);
+  transition: border-color var(--t-base), background var(--t-base), transform var(--t-base);
+  cursor: pointer;
+  margin-bottom: var(--sp-lg);
+}
+
+.upload-zone:hover { border-color: var(--c-primary-light); background: var(--c-primary-bg); }
+
+.upload-zone.drag-over {
+  border-color: var(--c-primary);
+  background: var(--c-primary-bg);
+  transform: scale(1.01);
+  box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.1);
+}
+
+.upload-zone.compact { padding: var(--sp-lg) var(--sp-md); border-radius: var(--r-lg); }
+.upload-zone.compact h4 { font-size: 15px; margin: 0; }
+.upload-zone.compact p { font-size: 13px; margin: var(--sp-xs) 0; }
+
+.upload-zone-content { display: flex; flex-direction: column; align-items: center; gap: var(--sp-sm); }
+.upload-zone-icon { color: var(--c-text-3); margin-bottom: var(--sp-sm); }
+.upload-zone-icon svg { width: 48px; height: 48px; }
+.upload-zone.compact .upload-zone-icon svg { width: 32px; height: 32px; }
+.upload-zone h2 { font-size: 18px; font-weight: 600; }
+.upload-zone p { font-size: 14px; color: var(--c-text-2); }
+
+.upload-zone-hint { font-size: 13px; color: var(--c-text-3); margin-top: var(--sp-sm); }
+.upload-zone-hint code { background: var(--c-primary-bg); color: var(--c-primary); padding: 2px 6px; border-radius: var(--r-sm); font-family: var(--font-mono); font-size: 12px; }
+.upload-zone-hint small { display: block; margin-top: var(--sp-xs); opacity: 0.8; }
+
+.upload-zone-status { margin-top: var(--sp-md); text-align: left; }
+.status-row { padding: var(--sp-sm) var(--sp-md); border-radius: var(--r-sm); font-size: 13px; margin-bottom: var(--sp-xs); }
+.status-row.ok { background: var(--c-success-bg); color: #065f46; }
+.status-row.err { background: var(--c-danger-bg); color: #991b1b; }
+.status-row.pending { background: var(--c-warning-bg); color: #92400e; }

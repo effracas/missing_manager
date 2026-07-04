@@ -1,0 +1,27 @@
+/* ============================================================
+   FORM INPUTS
+   ============================================================ */
+.input,
+.input-search,
+.input-select {
+  padding: 10px 14px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  font-size: 14px;
+  font-family: var(--font-sans);
+  background: var(--c-surface);
+  color: var(--c-text);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+  outline: none;
+  width: 100%;
+}
+
+.input:focus,
+.input-search:focus,
+.input-select:focus {
+  border-color: var(--c-primary);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+}
+
+.input-search { flex: 1; min-width: 200px; }
+.input-select { min-width: 160px; }

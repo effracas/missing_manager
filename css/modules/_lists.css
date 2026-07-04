@@ -1,0 +1,368 @@
+/* ============================================================
+   HISTORY & LOG ITEMS — Unified card style
+   Layout: DSP + badges left, date + meta right
+============================================================ */
+
+/* ─── Container ─── */
+.list-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-sm);
+}
+
+.history-empty {
+  text-align: center;
+  padding: var(--sp-xl);
+  color: var(--c-text-3);
+  font-size: 14px;
+}
+
+/* ============================================================
+   HISTORY ITEMS — Cronologia Confronti
+============================================================ */
+
+.history-item {
+  display: flex;
+  align-items: center;
+  padding: var(--sp-md) var(--sp-lg);
+  border: 1px solid var(--c-border-light);
+  border-left: 3px solid var(--c-primary-light);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  gap: var(--sp-md);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
+}
+
+.history-item:hover {
+  border-color: var(--c-border);
+  border-left-color: var(--c-primary);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.history-item.rt-new {
+  border-left-color: var(--c-success);
+  background: var(--c-success-bg);
+  animation: highlightNew 2s ease-out;
+}
+
+@keyframes highlightNew {
+  from { background: rgba(16, 185, 129, 0.15); }
+  to { background: var(--c-success-bg); }
+}
+
+/* Left content */
+.history-item-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.history-item-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-md);
+  flex-wrap: wrap;
+}
+
+.history-date {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--c-text);
+}
+
+.history-match {
+  font-weight: 700;
+  color: var(--c-primary);
+  font-size: 14px;
+}
+
+.history-author {
+  color: #6d28d9;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.history-item-files {
+  font-size: 12px;
+  color: var(--c-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Right actions */
+.history-item-right {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-xs);
+  flex-shrink: 0;
+}
+
+.history-item-right button {
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  color: var(--c-text);
+  cursor: pointer;
+  transition: background var(--t-fast), transform var(--t-fast);
+  line-height: 1.4;
+}
+
+.history-item-right button:hover {
+  background: var(--c-surface-hover);
+  transform: translateY(-1px);
+}
+
+.history-item-right button.danger:hover {
+  background: var(--c-danger-bg);
+  color: var(--c-danger);
+  border-color: var(--c-danger-light);
+}
+
+/* ============================================================
+   LOG ITEMS — Cronologia Invii
+============================================================ */
+
+.log-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px var(--sp-lg);
+  border: 1px solid var(--c-border-light);
+  border-left: 3px solid var(--c-primary-light);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  gap: var(--sp-lg);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast), transform var(--t-fast);
+  position: relative;
+  min-height: 52px;
+}
+
+.log-item:hover {
+  border-color: var(--c-border);
+  border-left-color: var(--c-primary);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.log-item.log-item-has-error {
+  border-left-color: var(--c-danger-light);
+}
+
+.log-item.log-item-has-error:hover {
+  border-left-color: var(--c-danger);
+}
+
+/* ─── Left: DSP Name + Badges inline ─── */
+.log-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.log-item-dsp {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-text);
+  white-space: nowrap;
+  letter-spacing: -0.2px;
+}
+
+/* ─── Right: Date + Meta stacked ─── */
+.log-item-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.log-item-date {
+  font-size: 13px;
+  color: var(--c-text-2);
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.log-item-meta {
+  font-size: 12px;
+  color: var(--c-text-3);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ─── Error message (sotto la riga) ─── */
+.log-item-error-msg {
+  position: absolute;
+  bottom: 4px;
+  left: var(--sp-lg);
+  right: var(--sp-lg);
+  font-size: 11px;
+  color: #991b1b;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(239, 68, 68, 0.2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Se ha errore, aggiungi padding bottom per spazio */
+.log-item.log-item-has-error {
+  padding-bottom: 28px;
+}
+
+/* ============================================================
+   LOG BADGES
+============================================================ */
+
+.log-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+/* ✅ OK 200 — verde */
+.log-badge-success {
+  background: var(--c-success-bg);
+  color: #065f46;
+}
+
+/* ❌ ERR 400 — rosso */
+.log-badge-error {
+  background: var(--c-danger-bg);
+  color: #991b1b;
+}
+
+/* ● Workflow — viola */
+.log-badge-workflow {
+  background: rgba(139, 92, 246, 0.08);
+  color: #7c3aed;
+}
+
+/* ● Incoming — blu */
+.log-badge-incoming {
+  background: rgba(59, 130, 246, 0.08);
+  color: #2563eb;
+}
+
+/* 🧑 Utente — viola chiaro */
+.log-badge-author {
+  background: rgba(109, 40, 217, 0.06);
+  color: #6d28d9;
+}
+
+/* ============================================================
+   LOG AUTHOR BADGE (legacy compat)
+============================================================ */
+
+.log-author-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(109, 40, 217, 0.06);
+  color: #6d28d9;
+}
+
+/* ============================================================
+   RESPONSIVE
+============================================================ */
+
+@media (max-width: 768px) {
+  /* History items */
+  .history-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-sm);
+    padding: var(--sp-md);
+  }
+
+  .history-item-left { width: 100%; }
+
+  .history-item-right {
+    width: 100%;
+    margin-left: 0;
+    padding-top: var(--sp-xs);
+    border-top: 1px solid var(--c-border-light);
+    justify-content: flex-start;
+  }
+
+  /* Log items */
+  .log-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-sm);
+    padding: var(--sp-md);
+    min-height: unset;
+  }
+
+  .log-item.log-item-has-error {
+    padding-bottom: var(--sp-md);
+  }
+
+  .log-item-left {
+    width: 100%;
+  }
+
+  .log-item-right {
+    align-items: flex-start;
+    width: 100%;
+    padding-top: var(--sp-xs);
+    border-top: 1px solid var(--c-border-light);
+  }
+
+  .log-item-error-msg {
+    position: static;
+    margin-top: var(--sp-xs);
+    padding-top: var(--sp-xs);
+    border-top: 1px dashed rgba(239, 68, 68, 0.2);
+  }
+
+  .log-badge {
+    font-size: 11px;
+    padding: 3px 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .log-item-left {
+    gap: 6px;
+  }
+
+  .log-item-dsp {
+    font-size: 13px;
+    width: 100%;
+  }
+
+  .log-item-date {
+    font-size: 12px;
+  }
+
+  .log-item-meta {
+    font-size: 11px;
+  }
+
+  .history-item-right button {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
+}

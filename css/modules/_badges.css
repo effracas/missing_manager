@@ -1,0 +1,57 @@
+/* ============================================================
+   BADGE SYSTEM — Unified
+   ============================================================ */
+
+/* Base badge */
+.badge,
+.status-badge,
+.dsp-badge,
+.rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: var(--r-full);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Status variants */
+.badge-success, .status-badge.status-success { background: var(--c-success-bg); color: #065f46; }
+.badge-error, .status-badge.status-error { background: var(--c-danger-bg); color: #991b1b; }
+.badge-warning, .status-badge.status-retry { background: var(--c-warning-bg); color: #92400e; }
+
+/* DSP badge variants */
+.dsp-badge { background: var(--c-surface-hover); color: var(--c-text-2); }
+.dsp-badge.empty { background: var(--c-success-bg); color: #065f46; }
+.dsp-badge.warn { background: var(--c-warning-bg); color: #92400e; }
+.dsp-badge.format { background: var(--c-primary-bg); color: var(--c-primary); }
+.dsp-badge.type-workflow { background: rgba(139, 92, 246, 0.1); color: #7c3aed; }
+.dsp-badge.type-incoming { background: rgba(59, 130, 246, 0.1); color: #2563eb; }
+
+/* Recurrence badges */
+.rec-badge.critical { background: var(--c-danger-bg); color: #991b1b; }
+.rec-badge.warn { background: var(--c-warning-bg); color: #92400e; }
+.rec-badge.mild { background: var(--c-primary-bg); color: var(--c-primary); }
+.rec-badge.new { background: var(--c-success-bg); color: #065f46; }
+
+/* State badge (table) */
+.state-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--c-surface-hover);
+  color: var(--c-text-2);
+}
+
+/* Days coloring */
+.days-ok { color: var(--c-success); font-weight: 600; }
+.days-warn { color: var(--c-warning); font-weight: 700; }
+.days-critical { color: var(--c-danger); font-weight: 700; }
+
+/* Row highlights */
+.row-critical { background: rgba(239, 68, 68, 0.04); }
+.row-warn { background: rgba(245, 158, 11, 0.04); }

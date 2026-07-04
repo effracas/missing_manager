@@ -3,36 +3,107 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Missing Manager - Gestione pacchi missing con invio Slack automatizzato" />
+  <meta name="description" content="Missing Manager - Gestione pacchi missing multi-sede" />
   <meta name="theme-color" content="#6366f1" />
   <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg" />
   <title>Missing Manager — by effracas</title>
-
   <link rel="stylesheet" href="css/style.css" />
-
-  <!-- Vendor libs -->
   <script src="https://d1hilrkz3ka39e.cloudfront.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
   <script src="https://d1hilrkz3ka39e.cloudfront.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://d1hilrkz3ka39e.cloudfront.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
 
-<!-- ============================================================
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: Primo Accesso (Nome + Sede)
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="dsSetupModal">
+  <div class="modal" style="max-width:500px;">
+    <div class="modal-header" style="background:#059669;">
+      <h2>🏢 Benvenuto in Missing Manager</h2>
+    </div>
+    <div class="modal-body">
+      <div class="info-banner" style="background:#ecfdf5; border-color:#10b981;">
+        <div class="info-banner-icon">ℹ️</div>
+        <div class="info-banner-content" style="color:#065f46;">
+          Inserisci il tuo nome e seleziona la tua <strong>Delivery Station</strong>.<br>
+          Ogni sede ha dati, configurazioni e log completamente separati.
+        </div>
+      </div>
+      <form id="dsSetupForm" autocomplete="off" style="margin-top:20px;">
+        <div style="margin-bottom:20px;">
+          <label style="display:block; font-weight:600; margin-bottom:8px; font-size:14px;">👤 Il tuo nome</label>
+          <input type="text" id="dsSetupName" class="input" placeholder="Es. Mario Rossi" required minlength="2" maxlength="30" autocomplete="off">
+        </div>
+        <div style="margin-bottom:20px;">
+          <label style="display:block; font-weight:600; margin-bottom:8px; font-size:14px;">🏢 Delivery Station</label>
+          <select id="dsSetupSite" class="input-select" required style="width:100%;"></select>
+        </div>
+        <div style="margin-bottom:20px; display:none;" id="dsSetupCustomWrap">
+          <label style="display:block; font-weight:600; margin-bottom:8px; font-size:14px;">📝 Codice sede custom</label>
+          <input type="text" id="dsSetupCustomSite" class="input" placeholder="Es. DER7" maxlength="10" style="text-transform:uppercase;" autocomplete="off">
+        </div>
+        <button type="submit" id="dsSetupSubmit" class="btn btn-success" style="width:100%; padding:16px; font-size:16px;">
+          ✅ Accedi a Missing Manager
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: Cambio Sede
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="dsChangeSiteModal">
+  <div class="modal" style="max-width:450px;">
+    <div class="modal-header">
+      <h2>🏢 Cambia Delivery Station</h2>
+      <button class="modal-close" id="dsChangeSiteCancel">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-banner">
+        <div class="info-banner-icon">⚠️</div>
+        <div class="info-banner-content">
+          Cambiando sede, tutti i dati visualizzati cambieranno.<br>
+          Ogni sede ha configurazioni, log e cronologia <strong>separati</strong>.
+        </div>
+      </div>
+      <div style="margin-top:20px; margin-bottom:20px;">
+        <label style="display:block; font-weight:600; margin-bottom:8px;">Seleziona nuova sede:</label>
+        <select id="dsChangeSiteSelect" class="input-select" style="width:100%;"></select>
+      </div>
+      <div style="margin-bottom:20px; display:none;" id="dsChangeCustomWrap">
+        <label style="display:block; font-weight:600; margin-bottom:8px;">Codice sede custom:</label>
+        <input type="text" id="dsChangeCustomSite" class="input" placeholder="Es. DER7" maxlength="10" style="text-transform:uppercase;">
+      </div>
+      <button id="dsChangeSiteConfirm" class="btn btn-success" style="width:100%; padding:14px;">
+        ✅ Conferma cambio sede
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
      APP SHELL
-============================================================ -->
+═══════════════════════════════════════════════════════ -->
 <div class="app">
 
-  <!-- HEADER -->
   <header class="app-header">
     <div class="header-brand">
       <div class="brand-icon">📦</div>
       <div class="brand-text">
         <h1>Missing Manager</h1>
-        <span class="version-tag">v4.0 — by effracas</span>
+        <span class="version-tag">v3.5.0 — by effracas</span>
       </div>
     </div>
     <div class="header-actions">
-      <!-- Presence -->
+      <div class="ds-site-header" id="dsSiteHeader">
+        <div class="ds-site-badge" id="currentSiteBadge" title="Clicca per cambiare sede">
+          <span class="ds-site-icon">🏢</span>
+          <span class="ds-site-code" id="currentSiteLabel">—</span>
+        </div>
+        <span class="ds-user-name" id="currentUserName" title="Clicca per modificare il nome">—</span>
+      </div>
       <div class="presence-container" id="presenceContainer">
         <div class="presence-empty">
           <span class="presence-dot offline"></span>
@@ -46,7 +117,6 @@
     </div>
   </header>
 
-  <!-- NAVIGATION TABS -->
   <nav class="app-nav">
     <div class="nav-tabs">
       <button class="tab" data-page="page-compare">
@@ -61,18 +131,17 @@
         <span class="tab-icon">📋</span>
         <span class="tab-label">Log</span>
       </button>
+      <button class="tab" data-page="page-dashboard" disabled style="display:none;">
+        <span class="tab-icon">🔍</span>
+        <span class="tab-label">Dashboard</span>
+      </button>
     </div>
   </nav>
 
-  <!-- MAIN CONTENT -->
   <main class="app-main">
 
-    <!-- ============================================================
-         PAGE 1: GENERATORE CSV
-    ============================================================ -->
+    <!-- PAGE 1: GENERATORE CSV -->
     <section id="page-compare" class="page">
-
-      <!-- Stats Cards -->
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-icon">📄</div>
@@ -105,7 +174,6 @@
         </div>
       </div>
 
-      <!-- Drop Zone -->
       <div class="upload-zone" id="uploadZone">
         <input type="file" id="multiFileInput" accept=".csv" multiple hidden>
         <div class="upload-zone-content">
@@ -126,20 +194,12 @@
         <div class="upload-zone-status" id="uploadZoneStatus"></div>
       </div>
 
-      <!-- Actions -->
       <div class="actions-bar">
-        <button id="copyTidsBtn" class="btn btn-secondary" disabled>
-          <span>📋</span> Copia Tracking ID
-        </button>
-        <button id="downloadXlsxBtn" class="btn btn-primary" disabled style="display:none;">
-          <span>📊</span> Scarica Excel
-        </button>
-        <button id="downloadCsvBtn" class="btn btn-secondary" disabled>
-          <span>📄</span> Scarica CSV
-        </button>
+        <button id="copyTidsBtn" class="btn btn-secondary" disabled><span>📋</span> Copia Tracking ID</button>
+        <button id="downloadXlsxBtn" class="btn btn-primary" disabled style="display:none;"><span>📊</span> Scarica Excel</button>
+        <button id="downloadCsvBtn" class="btn btn-secondary" disabled><span>📄</span> Scarica CSV</button>
       </div>
 
-      <!-- Results Table -->
       <div class="table-container">
         <div class="table-responsive">
           <table>
@@ -152,7 +212,7 @@
                 <th>City</th>
                 <th>State</th>
                 <th>Reason</th>
-                <th class="th-recurrence">Ricorrenza</th>
+                <th>Ricorrenza</th>
               </tr>
             </thead>
             <tbody id="resultsTable"></tbody>
@@ -160,35 +220,29 @@
         </div>
       </div>
 
-      <!-- History Section -->
       <section class="section-block">
         <div class="section-header">
           <h2>🕘 Cronologia</h2>
           <button id="clearHistoryBtn" class="btn btn-danger btn-sm">Svuota</button>
         </div>
         <div class="toolbar">
-          <input type="text" id="historySearch" class="input-search" placeholder="🔍 Cerca per nome file o data...">
+          <input type="text" id="historySearch" class="input-search" placeholder="🔍 Cerca per nome file, data o autore...">
         </div>
         <div class="section-meta" id="historyMeta"></div>
         <div class="list-container" id="historyList"></div>
       </section>
-
     </section>
 
-    <!-- ============================================================
-         PAGE 2: INVIO MISSING
-    ============================================================ -->
+    <!-- PAGE 2: INVIO MISSING -->
     <section id="page-invio" class="page active">
-
-      <!-- Info Banner -->
       <div class="info-banner">
         <div class="info-banner-icon">ℹ️</div>
         <div class="info-banner-content">
           <strong>Funzionamento:</strong> Carica i dati dall'ultimo confronto ed il file <strong>SearchResults.csv</strong> aggiornato ad oggi.
+          Sede: <strong id="invSiteLabel">—</strong>
         </div>
       </div>
 
-      <!-- Stats Cards -->
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-icon">📄</div>
@@ -222,10 +276,7 @@
         </div>
       </div>
 
-      <!-- Data Source Section -->
       <div class="data-source-grid">
-
-        <!-- Option 1: From History -->
         <div class="source-card primary">
           <div class="source-card-header">
             <span class="source-card-icon">📂</span>
@@ -235,21 +286,11 @@
             <p id="lastComparisonInfo">Caricamento cronologia...</p>
           </div>
           <div class="source-card-footer">
-            <button id="loadFromHistoryBtn" class="btn btn-success btn-block" disabled>
-              🔁 Carica ultimo confronto
-            </button>
+            <button id="loadFromHistoryBtn" class="btn btn-success btn-block" disabled>🔁 Carica ultimo confronto</button>
           </div>
         </div>
-
-        <!-- Divider -->
-        <div class="source-divider">
-          <span>+</span>
-        </div>
-
-        <!-- Option 2: Manual Upload (Drop Zone) -->
+        <div class="source-divider"><span>+</span></div>
         <div class="source-card">
-          <div class="source-card-header">
-          </div>
           <div class="source-card-body">
             <div class="upload-zone compact" id="invUploadZone">
               <input type="file" id="invMultiFileInput" accept=".csv" multiple hidden>
@@ -272,38 +313,26 @@
             </div>
           </div>
         </div>
-
       </div>
 
-      <!-- Actions -->
       <div class="actions-bar">
-        <button id="invDownloadAllBtn" class="btn btn-primary" disabled>
-          <span>📊</span> Scarica Excel completo
-        </button>
-        <button id="invSendAllBtn" class="btn btn-slack">
-          <span>📤</span> Anteprima & Invia TUTTI
-        </button>
+        <button id="invDownloadAllBtn" class="btn btn-primary" disabled><span>📊</span> Scarica Excel completo</button>
+        <button id="invSendAllBtn" class="btn btn-slack"><span>📤</span> Anteprima & Invia TUTTI</button>
       </div>
 
-      <!-- DSP Groups -->
       <div id="invDspGroups" class="dsp-groups-container"></div>
-
     </section>
 
-    <!-- ============================================================
-         PAGE 3: LOG INVII
-    ============================================================ -->
+    <!-- PAGE 3: LOG INVII -->
     <section id="page-log" class="page">
-
-      <!-- Info Banner -->
       <div class="info-banner">
         <div class="info-banner-icon">📋</div>
         <div class="info-banner-content">
           <strong>Log Invii Slack:</strong> cronologia con timestamp, esito, retry effettuati.
+          Sede: <strong id="logSiteLabel">—</strong>
         </div>
       </div>
 
-      <!-- Realtime Status -->
       <div class="realtime-bar" id="realtimeStatus">
         <div class="rt-indicator">
           <span class="rt-dot" id="rtDot"></span>
@@ -314,7 +343,6 @@
         </div>
       </div>
 
-      <!-- Stats Cards -->
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-icon">📊</div>
@@ -346,7 +374,6 @@
         </div>
       </div>
 
-      <!-- Chart -->
       <div class="chart-card">
         <div class="chart-card-header">
           <h2>📈 Timeline Invii — Ultimi 7 giorni</h2>
@@ -355,35 +382,18 @@
           <canvas id="logChart" class="chart-canvas"></canvas>
         </div>
         <div class="chart-legend">
-          <div class="legend-item">
-            <span class="legend-color" style="background:#10b981;"></span>
-            <span>Successi</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-color" style="background:#ef4444;"></span>
-            <span>Errori</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-color" style="background:#f59e0b;"></span>
-            <span>Tasso errore (%)</span>
-          </div>
+          <div class="legend-item"><span class="legend-color" style="background:#10b981;"></span><span>Successi</span></div>
+          <div class="legend-item"><span class="legend-color" style="background:#ef4444;"></span><span>Errori</span></div>
+          <div class="legend-item"><span class="legend-color" style="background:#f59e0b;"></span><span>Tasso errore (%)</span></div>
         </div>
       </div>
 
-      <!-- Actions -->
       <div class="actions-bar">
-        <button id="logExportXlsxBtn" class="btn btn-primary">
-          <span>📊</span> Esporta Excel
-        </button>
-        <button id="logExportCsvBtn" class="btn btn-secondary">
-          <span>📄</span> Esporta CSV
-        </button>
-        <button id="logClearBtn" class="btn btn-danger">
-          <span>🗑️</span> Svuota log
-        </button>
+        <button id="logExportXlsxBtn" class="btn btn-primary"><span>📊</span> Esporta Excel</button>
+        <button id="logExportCsvBtn" class="btn btn-secondary"><span>📄</span> Esporta CSV</button>
+        <button id="logClearBtn" class="btn btn-danger"><span>🗑️</span> Svuota log</button>
       </div>
 
-      <!-- Log List -->
       <section class="section-block">
         <div class="section-header">
           <h2>🕘 Cronologia Invii</h2>
@@ -399,21 +409,132 @@
         <div class="section-meta" id="logMeta"></div>
         <div class="list-container" id="logList"></div>
       </section>
+    </section>
 
+    <!-- PAGE 4: DASHBOARD -->
+    <section id="page-dashboard" class="page">
+      <div class="info-banner">
+        <div class="info-banner-icon">🔍</div>
+        <div class="info-banner-content">
+          <strong>Dashboard Monitoraggio:</strong> Traccia i pacchi missing nel tempo.
+          <strong>🟠 3+ giorni = Possible LOST</strong> · <strong>🔴 5+ giorni = Critical LOST</strong>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon">📦</div>
+          <div class="stat-content">
+            <span class="stat-value" id="dashTotalTids">0</span>
+            <span class="stat-label">TID Attivi</span>
+          </div>
+          <span class="stat-sub" id="dashTotalSub">Carica dati per iniziare</span>
+        </div>
+        <div class="stat-card warning">
+          <div class="stat-icon">⚠️</div>
+          <div class="stat-content">
+            <span class="stat-value" id="dashWarnCount">0</span>
+            <span class="stat-label">Possible LOST</span>
+          </div>
+          <span class="stat-sub">3-4 giorni</span>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-icon">🚨</div>
+          <div class="stat-content">
+            <span class="stat-value" id="dashCriticalCount">0</span>
+            <span class="stat-label">Critical LOST</span>
+          </div>
+          <span class="stat-sub">5+ giorni</span>
+        </div>
+        <div class="stat-card success">
+          <div class="stat-icon">✅</div>
+          <div class="stat-content">
+            <span class="stat-value" id="dashResolvedCount">0</span>
+            <span class="stat-label">Risolti</span>
+          </div>
+          <span class="stat-sub">Non nell'ultimo report</span>
+        </div>
+      </div>
+
+      <div class="dash-dsp-summary" id="dashDspSummary"></div>
+
+      <div class="dash-charts-grid">
+        <div class="chart-card">
+          <div class="chart-card-header"><h2>📈 Evoluzione Missing — Ultimi 14 giorni</h2></div>
+          <div class="chart-card-body"><canvas id="dashTimelineChart" class="chart-canvas"></canvas></div>
+          <div class="chart-legend">
+            <div class="legend-item"><span class="legend-color" style="background:#10b981;"></span><span>Nuovo</span></div>
+            <div class="legend-item"><span class="legend-color" style="background:#f59e0b;"></span><span>Watch</span></div>
+            <div class="legend-item"><span class="legend-color" style="background:#f97316;"></span><span>Lost</span></div>
+            <div class="legend-item"><span class="legend-color" style="background:#ef4444;"></span><span>Critical</span></div>
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header"><h2>🚚 Breakdown per DSP — Top 10</h2></div>
+          <div class="chart-card-body"><canvas id="dashDspChart" class="chart-canvas"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-header"><h2>⏱️ Distribuzione Aging</h2></div>
+          <div class="chart-card-body"><canvas id="dashAgingChart" class="chart-canvas chart-canvas-sm"></canvas></div>
+        </div>
+      </div>
+
+      <div class="actions-bar">
+        <div class="toolbar" style="flex:1; gap:8px; flex-wrap:wrap;">
+          <input type="text" id="dashSearch" class="input-search" placeholder="🔍 Cerca TID, DSP, indirizzo...">
+          <select id="dashFilterStatus" class="input-select">
+            <option value="">Tutti gli stati</option>
+            <option value="new">🟢 Nuovo</option>
+            <option value="watch">🟡 Watch</option>
+            <option value="lost">🟠 Possible LOST</option>
+            <option value="critical">🔴 Critical LOST</option>
+            <option value="resolved">✅ Risolti</option>
+          </select>
+          <select id="dashFilterDsp" class="input-select">
+            <option value="">Tutti i DSP</option>
+          </select>
+        </div>
+        <button id="dashRefreshBtn" class="btn btn-secondary"><span>🔄</span> Aggiorna</button>
+        <button id="dashExportBtn" class="btn btn-primary"><span>📊</span> Esporta Excel</button>
+        <button id="dashExportLostBtn" class="btn btn-danger"><span>🚨</span> Esporta LOST</button>
+      </div>
+
+      <div class="section-meta" id="dashMeta"></div>
+
+      <div class="table-container">
+        <div class="table-responsive">
+          <table>
+            <thead>
+              <tr>
+                <th class="th-sortable" data-sort="tid">Tracking ID</th>
+                <th class="th-sortable" data-sort="dsp">DSP</th>
+                <th>Route</th>
+                <th>Address</th>
+                <th>City</th>
+                <th class="th-sortable" data-sort="days">Giorni</th>
+                <th class="th-sortable" data-sort="consecutive">Consec.</th>
+                <th class="th-sortable" data-sort="first">Prima volta</th>
+                <th class="th-sortable" data-sort="last">Ultima volta</th>
+                <th>Stato</th>
+              </tr>
+            </thead>
+            <tbody id="dashTable"></tbody>
+          </table>
+        </div>
+      </div>
     </section>
 
   </main>
-
 </div>
 
-<!-- ============================================================
+<!-- ═══════════════════════════════════════════════════════
      MODAL: SLACK PREVIEW
-============================================================ -->
+═══════════════════════════════════════════════════════ -->
 <div class="modal-overlay" id="slackModal">
   <div class="modal">
     <div class="modal-header">
       <h2 id="modalTitle">📤 Anteprima Messaggio Slack</h2>
-      <button class="modal-close" id="modalClose">×</button>
+      <button class="modal-close" id="modalClose">&times;</button>
     </div>
     <div class="modal-body">
       <div class="slack-preview" id="slackPreview"></div>
@@ -440,18 +561,28 @@
   </div>
 </div>
 
-<!-- ============================================================
-     MODAL: CONFIGURAZIONE DSP
-============================================================ -->
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: CONFIGURAZIONE (utenti normali)
+═══════════════════════════════════════════════════════ -->
 <div class="modal-overlay" id="configModal">
   <div class="modal modal-lg">
     <div class="modal-header">
-      <h2>⚙️ Configurazione DSP & Webhook</h2>
-      <button class="modal-close" id="configClose">×</button>
+      <h2>⚙️ Configurazione</h2>
+      <button class="modal-close" id="configClose">&times;</button>
     </div>
     <div class="modal-body">
+      <div class="ds-config-site-info">
+        🏢 Stai configurando la sede: <strong id="configSiteCode">—</strong>
+      </div>
 
-      <!-- Backup/Restore -->
+      <!-- Bottone Area Amministratore -->
+      <div class="config-section" style="text-align:center;">
+        <button class="btn btn-admin-access" id="openAdminAreaBtn" style="display:none;">
+          <span>🔐</span> Area Amministratore
+        </button>
+      </div>
+
+      <!-- Backup & Restore -->
       <div class="config-section">
         <h3 class="config-section-title">💾 Backup & Restore</h3>
         <div class="config-section-actions">
@@ -461,7 +592,7 @@
         </div>
       </div>
 
-      <!-- Add New DSP -->
+      <!-- Aggiungi DSP -->
       <div class="config-section">
         <h3 class="config-section-title">➕ Aggiungi nuovo DSP</h3>
         <div class="config-add-form">
@@ -476,16 +607,15 @@
         </div>
       </div>
 
-      <!-- DSP List -->
+      <!-- DSP Configurati -->
       <div class="config-section">
         <h3 class="config-section-title">📋 DSP Configurati</h3>
         <div class="config-list" id="configList"></div>
       </div>
-
     </div>
     <div class="modal-footer">
       <div class="footer-left">
-        <button class="btn btn-danger" id="clearConfigBtn">🗑️ Elimina tutti</button>
+        <button class="btn btn-danger" id="clearConfigBtn">🗑️ Elimina tutti i DSP</button>
       </div>
       <div class="footer-right">
         <button class="btn btn-secondary" id="configCloseBtn">Chiudi</button>
@@ -494,12 +624,224 @@
   </div>
 </div>
 
+<!-- ═══════════════════════════════════════════════════════
+     🆕 v3.5.0 MODAL: Admin Login (username + password)
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="adminLoginModal">
+  <div class="modal" style="max-width:440px;">
+    <div class="modal-header" style="background:#7c3aed;">
+      <h2>🔐 Accesso Amministratore</h2>
+      <button class="modal-close" id="adminLoginCancel">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-banner" style="background:#f3e8ff; border-color:#a855f7;">
+        <div class="info-banner-icon">🔒</div>
+        <div class="info-banner-content" style="color:#581c87;" id="adminLoginHint">
+          Area riservata. Inserisci le tue <strong>credenziali admin</strong>.
+        </div>
+      </div>
+      <div style="margin-top:20px;">
+        <label style="display:block; font-weight:600; margin-bottom:8px;">👤 Username</label>
+        <input type="text" id="adminUsernameInput" class="input" placeholder="es. mario.rossi" style="width:100%; padding:12px;" autocomplete="username" autocapitalize="off" spellcheck="false">
+      </div>
+      <div style="margin-top:14px;">
+        <label style="display:block; font-weight:600; margin-bottom:8px;">🔑 Password</label>
+        <input type="password" id="adminPasswordInput" class="input" placeholder="••••••••" style="width:100%; padding:12px;" autocomplete="current-password">
+      </div>
+      <div id="adminLoginError" style="display:none; margin-top:12px; padding:10px; background:#fef2f2; color:#991b1b; border-radius:6px; font-size:14px;"></div>
+      <div style="display:flex; gap:10px; margin-top:20px;">
+        <button id="adminLoginCancelBtn" class="btn btn-secondary" style="flex:1;">Annulla</button>
+        <button id="adminLoginSubmit" class="btn btn-success" style="flex:2;">🔓 Accedi</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     🆕 v3.5.0 MODAL: Area Amministratore (con Admin Only banners)
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="adminAreaModal">
+  <div class="modal modal-lg">
+    <div class="modal-header" style="background:linear-gradient(135deg, #7c3aed, #6366f1);">
+      <h2>👑 Area Amministratore</h2>
+      <button class="modal-close" id="adminAreaClose">&times;</button>
+    </div>
+    <div class="modal-body">
+
+      <!-- Header utente admin -->
+      <div class="admin-header-info">
+        <span>Logged in as: <span id="adminCurrentUser">—</span></span>
+        <div class="admin-header-actions">
+          <button class="btn btn-sm btn-secondary" id="changePasswordBtn">🔑 Cambia Password</button>
+          <button class="btn btn-sm btn-danger" id="adminLogoutBtn">🚪 Logout</button>
+        </div>
+      </div>
+
+      <!-- Banner globale Admin Only -->
+      <div class="admin-only-banner">
+        <div class="admin-only-banner-icon">
+          <span class="admin-lock-icon">🔒</span>
+        </div>
+        <div class="admin-only-banner-content">
+          <div class="admin-only-banner-title">Area Riservata</div>
+          <div class="admin-only-banner-text">
+            Le sezioni sotto sono accessibili solo ad <strong>amministratori autorizzati</strong>.
+            Ogni modifica è tracciata con il tuo username.
+          </div>
+        </div>
+      </div>
+
+      <!-- 🌐 Dashboard Cross-Sede -->
+      <div class="config-section admin-section">
+        <div class="admin-section-badge">Admin Only</div>
+        <h3 class="config-section-title">
+          🌐 Dashboard Cross-Sede
+          <button class="btn btn-sm btn-secondary" id="refreshCrossSiteBtn" style="margin-left:auto;">
+            🔄 Aggiorna
+          </button>
+        </h3>
+        <div class="cross-site-dashboard" id="crossSiteDashboard">
+          <div class="cross-site-loading">⏳ Caricamento...</div>
+        </div>
+      </div>
+
+      <!-- 🏢 Gestione Sedi -->
+      <div class="config-section admin-section">
+        <div class="admin-section-badge">Admin Only</div>
+        <h3 class="config-section-title">🏢 Gestione Sedi (Delivery Stations)</h3>
+        <div class="config-add-form">
+          <input type="text" id="newSiteCode" class="input" placeholder="Codice (es. DER7)" maxlength="10" style="text-transform:uppercase;">
+          <input type="text" id="newSiteLabel" class="input" placeholder="Label (opzionale)">
+          <select id="newSiteCountry" class="input-select" style="max-width:100px;">
+            <option value="IT">🇮🇹 IT</option>
+            <option value="DE">🇩🇪 DE</option>
+            <option value="FR">🇫🇷 FR</option>
+            <option value="ES">🇪🇸 ES</option>
+            <option value="UK">🇬🇧 UK</option>
+          </select>
+          <button class="btn btn-success" id="addSiteBtn">➕ Aggiungi Sede</button>
+        </div>
+        <div class="config-list" id="sitesList" style="margin-top:12px;"></div>
+      </div>
+
+      <!-- 👑 Gestione Amministratori -->
+      <div class="config-section admin-section">
+        <div class="admin-section-badge">Admin Only</div>
+        <h3 class="config-section-title">
+          👑 Gestione Amministratori
+          <button class="btn btn-sm btn-success" id="grantAdminBtn" style="margin-left:auto;">
+            ➕ Aggiungi Admin
+          </button>
+        </h3>
+        <div id="adminsList"></div>
+      </div>
+
+    </div>
+    <div class="modal-footer">
+      <div class="footer-right">
+        <button class="btn btn-secondary" id="adminAreaCloseBtn">Chiudi</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     🆕 v3.5.0 MODAL: Grant Admin (user select + username + password)
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="grantAdminModal">
+  <div class="modal" style="max-width:520px;">
+    <div class="modal-header" style="background:#7c3aed;">
+      <h2>➕ Crea Nuovo Amministratore</h2>
+      <button class="modal-close" id="grantAdminCancelBtn">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-banner">
+        <div class="info-banner-icon">⚠️</div>
+        <div class="info-banner-content">
+          Stai creando un <strong>account admin</strong> con credenziali dedicate.
+          Comunica username e password all'utente tramite <strong>canale privato</strong> (Slack DM, email cifrata).
+        </div>
+      </div>
+
+      <div style="margin-top:20px;">
+        <label style="display:block; font-weight:600; margin-bottom:8px;">👤 Utente registrato</label>
+        <select id="grantAdminUserSelect" class="input-select" style="width:100%;"></select>
+        <p style="margin-top:6px; font-size:12px; color:#6b7280;">
+          💡 Solo utenti già registrati nell'app sono selezionabili
+        </p>
+      </div>
+
+      <div style="margin-top:16px;">
+        <label style="display:block; font-weight:600; margin-bottom:8px;">🆔 Username admin</label>
+        <input type="text" id="grantAdminUsername" class="input" placeholder="es. mario.rossi" style="width:100%;" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <p style="margin-top:4px; font-size:11px; color:#6b7280;">
+          Min 3 caratteri · Solo: <code>a-z</code> <code>0-9</code> <code>.</code> <code>_</code> <code>-</code>
+        </p>
+      </div>
+
+      <div style="margin-top:14px;">
+        <label style="display:block; font-weight:600; margin-bottom:8px;">🔑 Password iniziale</label>
+        <input type="password" id="grantAdminPassword" class="input" placeholder="Min 6 caratteri" style="width:100%;" autocomplete="new-password">
+      </div>
+
+      <div style="margin-top:14px;">
+        <label style="display:block; font-weight:600; margin-bottom:8px;">🔁 Conferma password</label>
+        <input type="password" id="grantAdminPasswordConfirm" class="input" placeholder="Ripeti la password" style="width:100%;" autocomplete="new-password">
+      </div>
+
+      <div id="grantAdminError" style="display:none; margin-top:12px; padding:10px; background:#fef2f2; color:#991b1b; border-radius:6px; font-size:14px;"></div>
+
+      <div style="display:flex; gap:10px; margin-top:20px;">
+        <button id="grantAdminCancel" class="btn btn-secondary" style="flex:1;">Annulla</button>
+        <button id="grantAdminConfirm" class="btn btn-success" style="flex:2;">✅ Crea Admin</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     🆕 v3.5.0 MODAL: Cambio Password (admin loggato)
+═══════════════════════════════════════════════════════ -->
+<div class="modal-overlay" id="changePasswordModal">
+  <div class="modal" style="max-width:450px;">
+    <div class="modal-header" style="background:#7c3aed;">
+      <h2>🔑 Cambia la Tua Password</h2>
+      <button class="modal-close" id="changePwdCancelX">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="info-banner">
+        <div class="info-banner-icon">🔒</div>
+        <div class="info-banner-content">
+          Stai cambiando la password del tuo account admin. La modifica è <strong>immediata</strong> e vale solo per te.
+        </div>
+      </div>
+      <div style="margin-top:20px;">
+        <label style="display:block; font-weight:600; margin-bottom:6px;">🔑 Password corrente</label>
+        <input type="password" id="changePwdOld" class="input" style="width:100%;" autocomplete="current-password">
+      </div>
+      <div style="margin-top:14px;">
+        <label style="display:block; font-weight:600; margin-bottom:6px;">🆕 Nuova password (min 6 caratteri)</label>
+        <input type="password" id="changePwdNew" class="input" style="width:100%;" autocomplete="new-password">
+      </div>
+      <div style="margin-top:14px;">
+        <label style="display:block; font-weight:600; margin-bottom:6px;">🔁 Conferma nuova password</label>
+        <input type="password" id="changePwdConfirm" class="input" style="width:100%;" autocomplete="new-password">
+      </div>
+      <div id="changePwdError" style="display:none; margin-top:12px; padding:10px; background:#fef2f2; color:#991b1b; border-radius:6px; font-size:14px;"></div>
+      <div style="display:flex; gap:10px; margin-top:20px;">
+        <button id="changePwdCancel" class="btn btn-secondary" style="flex:1;">Annulla</button>
+        <button id="changePwdSubmit" class="btn btn-success" style="flex:2;">💾 Aggiorna Password</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Toast -->
 <div class="toast" id="toast"></div>
 
-<!-- ============================================================
-     SCRIPTS
-============================================================ -->
+<!-- ═══════════════════════════════════════════════════════
+     Scripts
+═══════════════════════════════════════════════════════ -->
 <script src="js/config.js"></script>
 <script src="js/utils.js"></script>
 <script src="js/db.js"></script>
@@ -508,6 +850,8 @@
 <script src="js/history.js"></script>
 <script src="js/realtime.js"></script>
 <script src="js/presence.js"></script>
+<script src="js/dashboard.js"></script>
+<script src="js/admin.js"></script>
 <script src="js/app.js"></script>
 
 </body>

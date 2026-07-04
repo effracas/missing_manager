@@ -1,5 +1,6 @@
 /* ============================================================
    UTILS - Helpers generici
+   v3.3 — Multi-Sede
 ============================================================ */
 
 function escapeHtml(value) {
@@ -103,8 +104,20 @@ function parseCSV(file, callback) {
   });
 }
 
+function parseCSVAsync(file) {
+  return new Promise(function(resolve, reject) {
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: function(h) { return h.replace(/^\uFEFF/, '').trim(); },
+      complete: function(r) { resolve(r.data); },
+      error: function(e) { reject(e); }
+    });
+  });
+}
+
 function exportToXlsx(data, filename, sheetName) {
-  sheetName = sheetName || 'Confronto Tracking';
+  sheetName = sheetName || 'Dati';
   var ws = XLSX.utils.json_to_sheet(data);
   var keys = Object.keys(data[0] || {});
   var colWidths = keys.map(function(key) {
@@ -138,14 +151,12 @@ function daysSince(dateString) {
 }
 
 /**
- * Recupera il nome utente corrente da Presence o localStorage
+ * 🆕 Modificato: legge da DS_STORAGE_KEY (v2 con sede)
+ * Era: leggeva da mm_user_identity_v1 + PRESENCE_STATE
  */
 function getCurrentUserName() {
-  if (typeof PRESENCE_STATE !== 'undefined' && PRESENCE_STATE.myIdentity && PRESENCE_STATE.myIdentity.name) {
-    return PRESENCE_STATE.myIdentity.name;
-  }
   try {
-    var stored = localStorage.getItem('mm_user_identity_v1');
+    var stored = localStorage.getItem(DS_STORAGE_KEY);
     if (stored) {
       var parsed = JSON.parse(stored);
       if (parsed && parsed.name) return parsed.name;

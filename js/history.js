@@ -1,6 +1,6 @@
 /* ============================================================
-   HISTORY - Generatore CSV + recurrence + copy TID
-   v4.0 — No Driver Id, Copy Tracking IDs, Author tracking
+   HISTORY - Pagina Generatore CSV + cronologia confronti
+   v3.3 — Multi-Sede: dati filtrati per sede corrente
 ============================================================ */
 
 var file1Data = [], file2Data = [], file1Name = '', file2Name = '';
@@ -8,7 +8,9 @@ var finalResults = [];
 var historyCache = [];
 var recurrenceMap = {};
 
-/* ---------- DROP ZONE UNIFICATA ---------- */
+/* ============================================================
+   DROP ZONE UNIFICATA
+============================================================ */
 
 var uploadZone = document.getElementById('uploadZone');
 var multiFileInput = document.getElementById('multiFileInput');
@@ -30,10 +32,7 @@ if (uploadZone) {
   });
   uploadZone.addEventListener('drop', function(e) {
     var files = Array.from(e.dataTransfer.files).filter(function(f) { return f.name.toLowerCase().endsWith('.csv'); });
-    if (files.length === 0) {
-      showToast('⚠️ Trascina file .csv');
-      return;
-    }
+    if (files.length === 0) { showToast('⚠️ Trascina file .csv'); return; }
     handleMultiFiles(files);
   });
   browseBtn.addEventListener('click', function() { multiFileInput.click(); });
@@ -55,69 +54,41 @@ async function handleMultiFiles(files) {
       var isFile1 = REQUIRED_FILE1.every(function(c) { return cols.includes(c); });
       var isFile2 = REQUIRED_FILE2.every(function(c) { return cols.includes(c); });
 
-      if (isFile1 && !isFile2) {
-        detected.file1 = { file: file, data: data };
-      } else if (isFile2 && !isFile1) {
-        detected.file2 = { file: file, data: data };
-      } else if (isFile1 && isFile2) {
-        detected.file2 = { file: file, data: data };
-      } else {
-        detected.unknown.push(file);
-      }
-    } catch (err) {
-      detected.unknown.push(file);
-    }
+      if (isFile1 && !isFile2) detected.file1 = { file: file, data: data };
+      else if (isFile2 && !isFile1) detected.file2 = { file: file, data: data };
+      else if (isFile1 && isFile2) detected.file2 = { file: file, data: data };
+      else detected.unknown.push(file);
+    } catch (err) { detected.unknown.push(file); }
   }
 
   var statusRows = [];
-
   if (detected.file1) {
     file1Data = detected.file1.data;
     file1Name = detected.file1.file.name;
     document.getElementById('countFile1').textContent = file1Data.length;
     statusRows.push('<div class="status-row ok">✅ <strong>GCRS</strong>: ' + escapeHtml(file1Name) + ' (' + file1Data.length + ' righe)</div>');
   }
-
   if (detected.file2) {
     file2Data = detected.file2.data;
     file2Name = detected.file2.file.name;
     document.getElementById('countFile2').textContent = file2Data.length;
     statusRows.push('<div class="status-row ok">✅ <strong>SCC</strong>: ' + escapeHtml(file2Name) + ' (' + file2Data.length + ' righe)</div>');
   }
-
   if (detected.unknown.length > 0) {
     detected.unknown.forEach(function(f) {
-      statusRows.push('<div class="status-row err">❌ <strong>Non riconosciuto</strong>: ' + escapeHtml(f.name) + ' — colonne mancanti</div>');
+      statusRows.push('<div class="status-row err">❌ <strong>Non riconosciuto</strong>: ' + escapeHtml(f.name) + '</div>');
     });
   }
-
-  if (!file1Data.length && !detected.file1) {
-    statusRows.push('<div class="status-row pending">⏳ In attesa: GCRS (' + REQUIRED_FILE1.join(', ') + ')</div>');
-  }
-  if (!file2Data.length && !detected.file2) {
-    statusRows.push('<div class="status-row pending">⏳ In attesa: SCC (' + REQUIRED_FILE2.join(', ') + ')</div>');
-  }
+  if (!file1Data.length && !detected.file1) statusRows.push('<div class="status-row pending">⏳ In attesa: GCRS</div>');
+  if (!file2Data.length && !detected.file2) statusRows.push('<div class="status-row pending">⏳ In attesa: SCC</div>');
 
   uploadZoneStatus.innerHTML = statusRows.join('');
-
-  if (file1Data.length && file2Data.length) {
-    await autoCompare();
-  }
+  if (file1Data.length && file2Data.length) await autoCompare();
 }
 
-function parseCSVAsync(file) {
-  return new Promise(function(resolve, reject) {
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      transformHeader: function(h) { return h.replace(/^\uFEFF/, '').trim(); },
-      complete: function(r) { resolve(r.data); },
-      error: function(e) { reject(e); }
-    });
-  });
-}
-
-/* ---------- COMPARE + RECURRENCE ---------- */
+/* ============================================================
+   COMPARE + RECURRENCE
+============================================================ */
 
 async function autoCompare() {
   if (file1Data.length === 0 || file2Data.length === 0) return;
@@ -147,7 +118,6 @@ async function autoCompare() {
   });
 
   document.getElementById('countMatches').textContent = finalResults.length;
-
   await computeRecurrence();
   renderTable(finalResults);
   document.getElementById('downloadXlsxBtn').disabled = finalResults.length === 0;
@@ -156,11 +126,8 @@ async function autoCompare() {
 
   if (finalResults.length > 0) {
     await saveToHistory();
-    var recurrent = finalResults.filter(function(r) { return r._recurrence && r._recurrence.count > 1; }).length;
-    var msg = recurrent > 0
-      ? '✅ ' + finalResults.length + ' match · 🔁 ' + recurrent + ' ricorrenti'
-      : '✅ ' + finalResults.length + ' match trovati';
-    showToast(msg);
+    var site = getCurrentSite();
+    showToast('✅ ' + finalResults.length + ' match trovati (' + site + ')');
   } else {
     showToast('⚠️ Nessun match trovato');
   }
@@ -186,11 +153,7 @@ async function computeRecurrence() {
     recurrenceMap = {};
     Object.keys(trackingMap).forEach(function(tid) {
       var days = Array.from(trackingMap[tid]).sort();
-      recurrenceMap[tid] = {
-        count: days.length,
-        days: days,
-        maxConsecutive: maxConsecutiveStreak(days)
-      };
+      recurrenceMap[tid] = { count: days.length, days: days, maxConsecutive: maxConsecutiveStreak(days) };
     });
 
     finalResults.forEach(function(r) {
@@ -221,22 +184,19 @@ function maxConsecutiveStreak(sortedDayKeys) {
     var prev = new Date(sortedDayKeys[i - 1]);
     var curr = new Date(sortedDayKeys[i]);
     var diffDays = Math.round((curr - prev) / (1000 * 60 * 60 * 24));
-    if (diffDays === 1) {
-      current++;
-      if (current > max) max = current;
-    } else {
-      current = 1;
-    }
+    if (diffDays === 1) { current++; if (current > max) max = current; }
+    else current = 1;
   }
   return max;
 }
 
-/* ---------- RENDER TABLE ---------- */
+/* ============================================================
+   RENDER TABLE
+============================================================ */
 
 function renderTable(data) {
   var table = document.getElementById('resultsTable');
   table.innerHTML = '';
-
   if (!data || data.length === 0) {
     table.innerHTML = '<tr><td colspan="8" class="table-empty">Nessun match trovato</td></tr>';
     return;
@@ -256,15 +216,10 @@ function renderTable(data) {
     else if (rec.count >= 3) tr.classList.add('row-warn');
 
     var recurrenceBadge;
-    if (rec.maxConsecutive >= 3) {
-      recurrenceBadge = '<span class="rec-badge critical" title="' + rec.count + ' volte, ' + rec.maxConsecutive + ' consecutivi">🔴 ' + rec.count + '\u00d7 (' + rec.maxConsecutive + ' cons.)</span>';
-    } else if (rec.count >= 3) {
-      recurrenceBadge = '<span class="rec-badge warn" title="' + rec.count + ' volte">🟠 ' + rec.count + '\u00d7</span>';
-    } else if (rec.count === 2) {
-      recurrenceBadge = '<span class="rec-badge mild" title="Visto 2 volte">🟡 2\u00d7</span>';
-    } else {
-      recurrenceBadge = '<span class="rec-badge new" title="Prima volta">🟢 Nuovo</span>';
-    }
+    if (rec.maxConsecutive >= 3) recurrenceBadge = '<span class="rec-badge critical">🔴 ' + rec.count + '× (' + rec.maxConsecutive + ' cons.)</span>';
+    else if (rec.count >= 3) recurrenceBadge = '<span class="rec-badge warn">🟠 ' + rec.count + '×</span>';
+    else if (rec.count === 2) recurrenceBadge = '<span class="rec-badge mild">🟡 2×</span>';
+    else recurrenceBadge = '<span class="rec-badge new">🟢 Nuovo</span>';
 
     tr.innerHTML = ''
       + '<td>' + escapeHtml(row['DSP Name']) + '</td>'
@@ -283,7 +238,9 @@ function renderTable(data) {
   });
 }
 
-/* ---------- COPY TRACKING IDs ---------- */
+/* ============================================================
+   COPY TRACKING IDs
+============================================================ */
 
 function handleTidCellClick(e) {
   var el = e.target.closest('.tid-cell') || e.target;
@@ -293,52 +250,30 @@ function handleTidCellClick(e) {
     el.classList.add('tid-copied');
     setTimeout(function() { el.classList.remove('tid-copied'); }, 1200);
     showToast('📋 Copiato: ' + tid, 1500);
-  }).catch(function() {
-    showToast('⚠️ Impossibile copiare');
-  });
-}
-
-function copyAllTrackingIds(results) {
-  if (!results || results.length === 0) {
-    showToast('⚠️ Nessun Tracking ID da copiare');
-    return;
-  }
-  var tids = results.map(function(r) { return r['Tracking ID']; }).filter(Boolean);
-  var text = tids.join('\n');
-  navigator.clipboard.writeText(text).then(function() {
-    showToast('📋 ' + tids.length + ' Tracking ID copiati');
-  }).catch(function() {
-    var ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-    showToast('📋 ' + tids.length + ' Tracking ID copiati');
-  });
+  }).catch(function() { showToast('⚠️ Impossibile copiare'); });
 }
 
 if (document.getElementById('copyTidsBtn')) {
   document.getElementById('copyTidsBtn').addEventListener('click', function() {
-    copyAllTrackingIds(finalResults);
+    if (!finalResults || finalResults.length === 0) { showToast('⚠️ Nessun TID'); return; }
+    var tids = finalResults.map(function(r) { return r['Tracking ID']; }).filter(Boolean);
+    navigator.clipboard.writeText(tids.join('\n')).then(function() {
+      showToast('📋 ' + tids.length + ' Tracking ID copiati');
+    }).catch(function() { showToast('⚠️ Impossibile copiare'); });
   });
 }
 
-/* ---------- DOWNLOAD ---------- */
+/* ============================================================
+   DOWNLOAD — CSV e Excel (con nome sede)
+============================================================ */
 
 document.getElementById('downloadCsvBtn').addEventListener('click', function() {
   if (finalResults.length === 0) return;
+  var site = getCurrentSite();
   var exportData = finalResults.map(function(r) {
     return {
-      'DSP Name': r['DSP Name'],
-      'Route Code': r['Route Code'],
-      'Tracking ID': r['Tracking ID'],
-      'Address': r['Address'],
-      'City': r['City'],
-      'State': r['State'],
-      'Reason': r['Reason'],
+      'DSP Name': r['DSP Name'], 'Route Code': r['Route Code'], 'Tracking ID': r['Tracking ID'],
+      'Address': r['Address'], 'City': r['City'], 'State': r['State'], 'Reason': r['Reason'],
       'Last Updated Time': r['Last Updated Time'],
       'Recurrence Count': (r._recurrence && r._recurrence.count) || 1,
       'Max Consecutive Days': (r._recurrence && r._recurrence.maxConsecutive) || 1
@@ -349,7 +284,7 @@ document.getElementById('downloadCsvBtn').addEventListener('click', function() {
   var url = URL.createObjectURL(blob);
   var link = document.createElement('a');
   link.href = url;
-  link.download = 'Missing_' + getDateStamp() + '.csv';
+  link.download = 'Missing_' + site + '_' + getDateStamp() + '.csv';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -358,28 +293,25 @@ document.getElementById('downloadCsvBtn').addEventListener('click', function() {
 
 document.getElementById('downloadXlsxBtn').addEventListener('click', function() {
   if (finalResults.length === 0) return;
+  var site = getCurrentSite();
   var exportData = finalResults.map(function(r) {
     return {
-      'DSP Name': r['DSP Name'],
-      'Route Code': r['Route Code'],
-      'Tracking ID': r['Tracking ID'],
-      'Address': r['Address'],
-      'City': r['City'],
-      'State': r['State'],
-      'Reason': r['Reason'],
+      'DSP Name': r['DSP Name'], 'Route Code': r['Route Code'], 'Tracking ID': r['Tracking ID'],
+      'Address': r['Address'], 'City': r['City'], 'State': r['State'], 'Reason': r['Reason'],
       'Last Updated Time': r['Last Updated Time'],
       'Recurrence': (r._recurrence && r._recurrence.count) || 1,
       'Consecutive Days': (r._recurrence && r._recurrence.maxConsecutive) || 1
     };
   });
-  exportToXlsx(exportData, 'Missing_' + getDateStamp() + '.xlsx');
+  exportToXlsx(exportData, 'Missing_' + site + '_' + getDateStamp() + '.xlsx', 'Confronto ' + site);
 });
 
-/* ---------- HISTORY ---------- */
+/* ============================================================
+   SAVE + RENDER HISTORY
+============================================================ */
 
 async function saveToHistory() {
-  var userIdentity = getCurrentUserName();
-
+  var userName = getCurrentUserName();
   var entry = {
     date: new Date().toISOString(),
     file1Name: file1Name,
@@ -387,16 +319,11 @@ async function saveToHistory() {
     file1Count: file1Data.length,
     file2Count: file2Data.length,
     matchCount: finalResults.length,
-    createdBy: userIdentity,
+    createdBy: userName,
     results: finalResults.map(function(r) {
       return {
-        'DSP Name': r['DSP Name'],
-        'Route Code': r['Route Code'],
-        'Tracking ID': r['Tracking ID'],
-        'Address': r['Address'],
-        'City': r['City'],
-        'State': r['State'],
-        'Reason': r['Reason'],
+        'DSP Name': r['DSP Name'], 'Route Code': r['Route Code'], 'Tracking ID': r['Tracking ID'],
+        'Address': r['Address'], 'City': r['City'], 'State': r['State'], 'Reason': r['Reason'],
         'Last Updated Time': r['Last Updated Time']
       };
     })
@@ -404,20 +331,21 @@ async function saveToHistory() {
   try {
     await dbAdd(entry);
     await renderHistory();
-    if (typeof updateLastComparisonInfo === 'function') {
-      updateLastComparisonInfo();
-    }
   } catch (e) {
     console.error(e);
-    showToast('⚠️ Errore salvataggio Supabase: ' + e.message);
+    showToast('⚠️ Errore salvataggio: ' + e.message);
   }
 }
 
 async function renderHistory() {
+  var site = getCurrentSite();
   try { historyCache = await dbGetAll(); }
   catch (e) { historyCache = []; console.error(e); }
 
   document.getElementById('historyCount').textContent = historyCache.length;
+  var storageInfo = document.getElementById('storageInfo');
+  if (storageInfo) storageInfo.textContent = 'Supabase · ' + site;
+
   var filter = document.getElementById('historySearch').value.toLowerCase().trim();
   var filtered = filter
     ? historyCache.filter(function(h) {
@@ -431,12 +359,12 @@ async function renderHistory() {
 
   var meta = document.getElementById('historyMeta');
   meta.textContent = filter
-    ? filtered.length + ' di ' + historyCache.length + ' confronti (filtrati per "' + filter + '")'
-    : historyCache.length + ' confronti salvati su Supabase';
+    ? filtered.length + ' di ' + historyCache.length + ' confronti (filtrati) — Sede: ' + site
+    : historyCache.length + ' confronti salvati — Sede: ' + site;
 
   var container = document.getElementById('historyList');
   if (filtered.length === 0) {
-    container.innerHTML = '<div class="history-empty">' + (historyCache.length === 0 ? 'Nessun confronto salvato.' : 'Nessun risultato per la ricerca.') + '</div>';
+    container.innerHTML = '<div class="history-empty">' + (historyCache.length === 0 ? 'Nessun confronto salvato per ' + escapeHtml(site) + '.' : 'Nessun risultato.') + '</div>';
     return;
   }
 
@@ -444,10 +372,7 @@ async function renderHistory() {
   filtered.forEach(function(entry) {
     var date = new Date(entry.date);
     var dateStr = date.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-    var authorText = entry.createdBy
-      ? '👤 Generato da: ' + escapeHtml(entry.createdBy)
-      : '👤 Generato da: —';
+    var authorText = entry.createdBy ? '👤 ' + escapeHtml(entry.createdBy) : '';
 
     var item = document.createElement('div');
     item.className = 'history-item';
@@ -456,15 +381,13 @@ async function renderHistory() {
       +   '<div class="history-item-summary">'
       +     '<span class="history-date">📅 ' + dateStr + '</span>'
       +     '<span class="history-match">🎯 ' + entry.matchCount + ' match</span>'
-      +     '<span class="history-author">' + authorText + '</span>'
+      +     (authorText ? '<span class="history-author">' + authorText + '</span>' : '')
       +   '</div>'
-      +   '<span class="history-item-files">'
-      +     '📄 ' + escapeHtml(entry.file1Name || '—') + ' ↔ ' + escapeHtml(entry.file2Name || '—')
-      +   '</span>'
+      +   '<span class="history-item-files">📄 ' + escapeHtml(entry.file1Name || '—') + ' ↔ ' + escapeHtml(entry.file2Name || '—') + '</span>'
       + '</div>'
       + '<div class="history-item-right">'
-      +   '<button data-action="reload" data-id="' + entry.id + '" title="Ricarica nella tabella">🔄</button>'
-      +   '<button data-action="export-xlsx" data-id="' + entry.id + '" title="Esporta in Excel">📊</button>'
+      +   '<button data-action="reload" data-id="' + entry.id + '" title="Ricarica">🔄</button>'
+      +   '<button data-action="export-xlsx" data-id="' + entry.id + '" title="Excel">📊</button>'
       +   '<button data-action="delete" data-id="' + entry.id + '" class="danger" title="Elimina">🗑️</button>'
       + '</div>';
     container.appendChild(item);
@@ -476,6 +399,7 @@ async function renderHistory() {
 async function handleHistoryAction(e) {
   var action = e.target.dataset.action;
   var id = parseInt(e.target.dataset.id);
+  var site = getCurrentSite();
   try {
     var entry = await dbGet(id);
     if (!entry) { showToast('⚠️ Voce non trovata'); return; }
@@ -497,7 +421,7 @@ async function handleHistoryAction(e) {
       var d = new Date(entry.date);
       var pad = function(n) { return String(n).padStart(2, '0'); };
       var stamp = pad(d.getDate()) + '_' + pad(d.getMonth() + 1) + '_' + d.getFullYear();
-      exportToXlsx(entry.results, 'Missing_' + stamp + '.xlsx');
+      exportToXlsx(entry.results, 'Missing_' + site + '_' + stamp + '.xlsx', 'Confronto ' + site);
     }
     else if (action === 'delete') {
       if (!confirm('Eliminare questo confronto?')) return;
@@ -505,16 +429,15 @@ async function handleHistoryAction(e) {
       await renderHistory();
       showToast('🗑️ Confronto eliminato');
     }
-  } catch (err) {
-    showToast('⚠️ Errore: ' + err.message);
-  }
+  } catch (err) { showToast('⚠️ Errore: ' + err.message); }
 }
 
 document.getElementById('clearHistoryBtn').addEventListener('click', async function() {
-  if (!confirm('Eliminare TUTTA la cronologia da Supabase?')) return;
+  var site = getCurrentSite();
+  if (!confirm('Eliminare TUTTA la cronologia per ' + site + '?')) return;
   await dbClear();
   await renderHistory();
-  showToast('🗑️ Cronologia svuotata');
+  showToast('🗑️ Cronologia ' + site + ' svuotata');
 });
 
 var searchTimeout;
