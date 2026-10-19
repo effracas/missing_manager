@@ -180,3 +180,10 @@ ValueError: Colonne mancanti: {'nome', 'email', 'punti'}. Richieste: email, nome
 2026-10-19 05:34:01,035 - INFO - Starting to receive messages from a new connection (session id: da90d3e3-08fa-413e-b342-91a0b44dac51)
 2026-10-19 05:45:05,359 - INFO - Backup salvato (108 utenti)
 2026-10-19 05:45:05,645 - INFO - Caricati 108 utenti da SwagHub_DER5_export(2).xlsx
+2026-10-19 06:10:15,768 - INFO - Avvio Slack Punti Bot v3...
+2026-10-19 06:10:15,769 - INFO - Nessun backup dati trovato
+2026-10-19 06:10:15,769 - INFO - Nessun alias mapping salvato
+2026-10-19 06:10:15,769 - INFO - Admin channel: C0CA5R4TD70
+2026-10-19 06:10:16,419 - INFO - A new session has been established (session id: ba616efa-5810-433f-ad7e-0555135a56db)
+2026-10-19 06:10:16,420 - INFO - Bolt app is running!
+2026-10-19 06:10:16,436 - INFO - Starting to receive messages from a new connection (session id: ba616efa-5810-433f-ad7e-0555135a56db)
